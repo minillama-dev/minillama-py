@@ -79,6 +79,9 @@ class MainActivity : AppCompatActivity() {
         private const val PREF_COMPUTE_TARGET = "compute_target"
         private const val PREF_DISMISSED_APK_SHA = "dismissed_apk_sha"
         private const val STANDALONE_ORIGIN = "https://app.minillama.local"
+        private const val GITHUB_RELEASES_API_PRIMARY = "https://api.github.com/repos/minillama-dev/minillama-cpp/releases/latest"
+        private const val GITHUB_RELEASES_API_FALLBACK = "https://api.github.com/repos/minillama-dev/minillama-py/releases/latest"
+        private const val EXTERNAL_USER_AGENT = "Mozilla/5.0"
     }
 
     private data class ApkUpdateInfo(
@@ -88,7 +91,12 @@ class MainActivity : AppCompatActivity() {
         val sha256: String,
         val sizeBytes: Long,
         val downloadUrl: String,
+        val source: String = "GitHub Releases",
+        val isExternalHttps: Boolean = false,
     )
+
+    @Volatile
+    private var cachedInstalledApkSha256: String? = null
 
     private lateinit var webView: WebView
     private lateinit var vault: LocalMediaVault
@@ -508,10 +516,196 @@ class MainActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 packageManager.getPackageInfo(packageName, 0)
             }
-            pi.versionName ?: "1.0.0"
+            pi.versionName ?: "0.2.1"
         } catch (_: Throwable) {
-            "1.0.0"
+            "0.2.1"
         }
+    }
+
+    private fun currentInstalledApkSha256(): String {
+        cachedInstalledApkSha256?.let { return it }
+        return try {
+            val srcPath = applicationInfo.sourceDir ?: return ""
+            val md = MessageDigest.getInstance("SHA-256")
+            FileInputStream(File(srcPath)).use { fis ->
+                val buf = ByteArray(131072)
+                while (true) {
+                    val n = fis.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            val hex = md.digest().joinToString("") { "%02x".format(it) }
+            cachedInstalledApkSha256 = hex
+            hex
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun parseSemverParts(raw: String): List<Int> {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V").substringBefore("-").substringBefore("+")
+        return cleaned.split(".").map { seg -> seg.filter { it.isDigit() }.toIntOrNull() ?: 0 }
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        val pa = parseSemverParts(a)
+        val pb = parseSemverParts(b)
+        val n = maxOf(pa.size, pb.size, 3)
+        for (i in 0 until n) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    private fun openExternalHttpsConnection(
+        urlStr: String,
+        connectTimeoutMs: Int = 10000,
+        readTimeoutMs: Int = 20000,
+        accept: String? = null,
+    ): HttpURLConnection {
+        var currentUrl = urlStr
+        for (hop in 0 until 6) {
+            val parsed = URL(currentUrl)
+            if (!parsed.protocol.equals("https", ignoreCase = true)) {
+                throw java.io.IOException("Blocked non-HTTPS external update URL")
+            }
+            val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                setRequestProperty("User-Agent", EXTERNAL_USER_AGENT)
+                if (!accept.isNullOrBlank()) setRequestProperty("Accept", accept)
+            }
+            val code = conn.responseCode
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) throw java.io.IOException("Empty redirect location")
+                currentUrl = URL(parsed, loc).toString()
+                continue
+            }
+            return conn
+        }
+        throw java.io.IOException("Too many redirects while fetching GitHub release")
+    }
+
+    private fun fetchExternalText(urlStr: String, accept: String? = null, readTimeoutMs: Int = 12000): String {
+        val conn = openExternalHttpsConnection(urlStr, 8000, readTimeoutMs, accept)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw java.io.IOException("HTTP $code")
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fetchGitHubReleaseApkInfo(): ApkUpdateInfo? {
+        val endpoints = listOf(GITHUB_RELEASES_API_PRIMARY, GITHUB_RELEASES_API_FALLBACK)
+        var lastError: Exception? = null
+        for (apiUrl in endpoints) {
+            try {
+                val raw = fetchExternalText(apiUrl, accept = "application/vnd.github+json", readTimeoutMs = 10000)
+                val rel = JSONObject(raw)
+                val tag = rel.optString("tag_name", "").trim()
+                val versionClean = tag.removePrefix("v").removePrefix("V").ifBlank { continue }
+                val assets = rel.optJSONArray("assets") ?: continue
+                var apkAsset: JSONObject? = null
+                var sumsUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val item = assets.optJSONObject(i) ?: continue
+                    val name = item.optString("name", "")
+                    if (name.equals("MiniLlama.apk", ignoreCase = true) || (apkAsset == null && name.endsWith(".apk", ignoreCase = true))) {
+                        apkAsset = item
+                    } else if (name.equals("SHA256SUMS.txt", ignoreCase = true)) {
+                        sumsUrl = item.optString("browser_download_url", "").takeIf { it.startsWith("https://") }
+                    }
+                }
+                if (apkAsset == null) continue
+                val dlUrl = apkAsset.optString("browser_download_url", "")
+                if (!dlUrl.startsWith("https://")) continue
+                val sizeBytes = apkAsset.optLong("size", 0L)
+                var sha = apkAsset.optString("digest", "").trim()
+                if (sha.startsWith("sha256:", ignoreCase = true)) {
+                    sha = sha.substringAfter(":").trim().lowercase(Locale.US)
+                } else if (sha.length != 64) {
+                    sha = ""
+                }
+                if (sha.isEmpty() && !sumsUrl.isNullOrBlank()) {
+                    try {
+                        val sumsText = fetchExternalText(sumsUrl, accept = "text/plain", readTimeoutMs = 8000)
+                        for (line in sumsText.lineSequence()) {
+                            val parts = line.trim().split(Regex("\\s+"))
+                            if (parts.size >= 2 && parts[0].length == 64 && parts.last().equals("MiniLlama.apk", ignoreCase = true)) {
+                                sha = parts[0].lowercase(Locale.US)
+                                break
+                            }
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+                return ApkUpdateInfo(
+                    origin = apiUrl,
+                    versionCode = currentAppVersionCode() + 1L,
+                    versionName = versionClean,
+                    sha256 = sha,
+                    sizeBytes = sizeBytes,
+                    downloadUrl = dlUrl,
+                    source = "GitHub Releases",
+                    isExternalHttps = true,
+                )
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        if (lastError != null) throw lastError
+        return null
+    }
+
+    private fun presentApkUpdateIfNewer(info: ApkUpdateInfo, promptUser: Boolean, manualCheck: Boolean): Boolean {
+        val curName = currentAppVersionName()
+        val curCode = currentAppVersionCode()
+        val isNewer = if (info.isExternalHttps) {
+            val cmp = compareSemver(info.versionName, curName)
+            if (cmp > 0) {
+                true
+            } else if (cmp == 0 && info.sha256.isNotEmpty()) {
+                val installedSha = currentInstalledApkSha256()
+                installedSha.isNotEmpty() && !installedSha.equals(info.sha256, ignoreCase = true)
+            } else {
+                false
+            }
+        } else {
+            info.versionCode > curCode
+        }
+        if (!isNewer) return false
+
+        pendingApkUpdate = info
+        val payload = JSONObject()
+            .put("available", true)
+            .put("current_version_code", curCode)
+            .put("current_version_name", curName)
+            .put("version_code", info.versionCode)
+            .put("version_name", info.versionName)
+            .put("size_bytes", info.sizeBytes)
+            .put("sha256", info.sha256)
+            .put("source", info.source)
+        emitWebEvent("minillama-apk-update-available", payload)
+        emitWebEvent("minillama-apk-update-status", payload)
+
+        val dismissedSha = prefs.getString(PREF_DISMISSED_APK_SHA, "") ?: ""
+        val dismissKey = info.sha256.ifBlank { info.versionName }
+        if (promptUser && (manualCheck || dismissKey != dismissedSha)) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    showApkUpdateDialog(info)
+                }
+            }
+        }
+        return true
     }
 
     private fun evaluateRemoteApkJson(
@@ -523,7 +717,7 @@ class MainActivity : AppCompatActivity() {
         if (apkObj == null || !apkObj.optBoolean("built", false)) {
             if (manualCheck) {
                 runOnUiThread {
-                    Toast.makeText(this, "No newer MiniLlama.apk built on your PC yet.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "MiniLlama v${currentAppVersionName()} is up to date.", Toast.LENGTH_SHORT).show()
                 }
             }
             emitWebEvent(
@@ -542,9 +736,18 @@ class MainActivity : AppCompatActivity() {
         val relUrl = apkObj.optString("download_url", "/api/android/minillama.apk").ifBlank { "/api/android/minillama.apk" }
         val fullUrl = if (relUrl.startsWith("http")) relUrl else origin.trimEnd('/') + "/" + relUrl.trimStart('/')
         val curCode = currentAppVersionCode()
-        val isNewer = remoteCode > curCode
 
-        if (!isNewer) {
+        val info = ApkUpdateInfo(
+            origin = origin,
+            versionCode = remoteCode,
+            versionName = remoteName,
+            sha256 = remoteSha,
+            sizeBytes = remoteSize,
+            downloadUrl = fullUrl,
+            source = "MiniLlama PC",
+            isExternalHttps = false,
+        )
+        if (!presentApkUpdateIfNewer(info, promptUser = promptUser, manualCheck = manualCheck)) {
             pendingApkUpdate = null
             emitWebEvent(
                 "minillama-apk-update-status",
@@ -560,57 +763,57 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "MiniLlama v${currentAppVersionName()} (build $curCode) is up to date.", Toast.LENGTH_SHORT).show()
                 }
             }
-            return
-        }
-
-        val info = ApkUpdateInfo(
-            origin = origin,
-            versionCode = remoteCode,
-            versionName = remoteName,
-            sha256 = remoteSha,
-            sizeBytes = remoteSize,
-            downloadUrl = fullUrl,
-        )
-        pendingApkUpdate = info
-        val payload = JSONObject()
-            .put("available", true)
-            .put("current_version_code", curCode)
-            .put("current_version_name", currentAppVersionName())
-            .put("version_code", remoteCode)
-            .put("version_name", remoteName)
-            .put("size_bytes", remoteSize)
-            .put("sha256", remoteSha)
-        emitWebEvent("minillama-apk-update-available", payload)
-        emitWebEvent("minillama-apk-update-status", payload)
-
-        val dismissedSha = prefs.getString(PREF_DISMISSED_APK_SHA, "") ?: ""
-        if (promptUser && (manualCheck || remoteSha.isEmpty() || remoteSha != dismissedSha)) {
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    showApkUpdateDialog(info)
-                }
-            }
         }
     }
 
     private fun checkForApkUpdate(origin: String, manualCheck: Boolean) {
-        if (origin.isBlank() || !origin.startsWith("http")) {
-            if (manualCheck) {
-                runOnUiThread {
-                    Toast.makeText(this, "Pair with your MiniLlama PC first to check for APK updates.", Toast.LENGTH_SHORT).show()
+        Thread {
+            var githubChecked = false
+            var githubError: Exception? = null
+            try {
+                val ghInfo = fetchGitHubReleaseApkInfo()
+                if (ghInfo != null) {
+                    githubChecked = true
+                    if (presentApkUpdateIfNewer(ghInfo, promptUser = true, manualCheck = manualCheck)) {
+                        return@Thread
+                    }
+                }
+            } catch (e: Exception) {
+                githubError = e
+            }
+
+            // Optional fallback to paired local MiniLlama PC (e.g., offline LAN or local dev build)
+            val hasPairedPc = origin.isNotBlank() && origin.startsWith("http") && !origin.startsWith(STANDALONE_ORIGIN)
+            if (hasPairedPc) {
+                try {
+                    val apkJson = fetchJsonObject("$origin/api/android/apk-version", 4000, 8000)
+                    evaluateRemoteApkJson(origin, apkJson, promptUser = true, manualCheck = manualCheck)
+                    return@Thread
+                } catch (_: Exception) {
                 }
             }
-            return
-        }
-        Thread {
-            try {
-                val apkJson = fetchJsonObject("$origin/api/android/apk-version", 4000, 8000)
-                evaluateRemoteApkJson(origin, apkJson, promptUser = true, manualCheck = manualCheck)
-            } catch (e: Exception) {
+
+            val curCode = currentAppVersionCode()
+            val curName = currentAppVersionName()
+            if (githubChecked) {
+                pendingApkUpdate = null
+                emitWebEvent(
+                    "minillama-apk-update-status",
+                    JSONObject()
+                        .put("available", false)
+                        .put("current_version_code", curCode)
+                        .put("current_version_name", curName)
+                        .put("source", "GitHub Releases"),
+                )
                 if (manualCheck) {
                     runOnUiThread {
-                        Toast.makeText(this, "Update check failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "MiniLlama v$curName is up to date (GitHub Releases).", Toast.LENGTH_SHORT).show()
                     }
+                }
+            } else if (manualCheck) {
+                runOnUiThread {
+                    val msg = githubError?.message ?: "Could not reach GitHub Releases"
+                    Toast.makeText(this, "Update check failed: $msg", Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -619,20 +822,26 @@ class MainActivity : AppCompatActivity() {
     private fun showApkUpdateDialog(info: ApkUpdateInfo) {
         val mb = if (info.sizeBytes > 0) String.format(Locale.US, "%.1f MB", info.sizeBytes / (1024.0 * 1024.0)) else ""
         val sizeLine = if (mb.isNotEmpty()) " ($mb)" else ""
+        val availLine = if (info.isExternalHttps) {
+            "Available: v${info.versionName}$sizeLine"
+        } else {
+            "Available: v${info.versionName} (build ${info.versionCode})$sizeLine"
+        }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("MiniLlama Update Available")
             .setMessage(
-                "A newer MiniLlama Android app is ready on your PC:\n\n" +
+                "A newer MiniLlama Android app is available from ${info.source}:\n\n" +
                     "Installed: v${currentAppVersionName()} (build ${currentAppVersionCode()})\n" +
-                    "Available: v${info.versionName} (build ${info.versionCode})$sizeLine\n\n" +
+                    "$availLine\n\n" +
                     "Download and install it now? Your local models, chats, and vault are preserved."
             )
             .setPositiveButton("Update Now") { _, _ ->
                 downloadAndInstallApkUpdate(info)
             }
             .setNegativeButton("Later") { _, _ ->
-                if (info.sha256.isNotEmpty()) {
-                    prefs.edit().putString(PREF_DISMISSED_APK_SHA, info.sha256).apply()
+                val key = info.sha256.ifBlank { info.versionName }
+                if (key.isNotEmpty()) {
+                    prefs.edit().putString(PREF_DISMISSED_APK_SHA, key).apply()
                 }
             }
             .show()
@@ -655,7 +864,11 @@ class MainActivity : AppCompatActivity() {
                 val updatesDir = File(cacheDir, "apk_updates").apply { mkdirs() }
                 val destApk = File(updatesDir, "MiniLlama-update.apk")
                 val partApk = File(updatesDir, "MiniLlama-update.apk.part")
-                val conn = openLocalConnection(info.downloadUrl, 10000, 60000)
+                val conn = if (info.isExternalHttps) {
+                    openExternalHttpsConnection(info.downloadUrl, 12000, 60000, accept = "application/octet-stream")
+                } else {
+                    openLocalConnection(info.downloadUrl, 10000, 60000)
+                }
                 val md = MessageDigest.getInstance("SHA-256")
                 try {
                     val code = conn.responseCode
@@ -1574,6 +1787,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             checkAndBoot(savedUrl)
         }
+
+        // Quietly check GitHub Releases for a newer MiniLlama.apk shortly after startup
+        mainHandler.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                checkForApkUpdate(savedOriginOrDefault(), manualCheck = false)
+            }
+        }, 3500L)
     }
 
     override fun onResume() {

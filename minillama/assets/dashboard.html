@@ -1207,7 +1207,7 @@
     <div class="apk-update-banner" id="apk-update-banner" role="status">
       <div style="min-width:0">
         <strong>App Update Ready</strong>
-        <span id="apk-update-banner-text">A newer MiniLlama.apk is ready on your PC.</span>
+        <span id="apk-update-banner-text">A newer MiniLlama.apk is available on GitHub Releases.</span>
       </div>
       <div class="actions-row">
         <button class="btn sm primary" id="apk-update-install-btn" type="button">Update Now</button>
@@ -6604,7 +6604,8 @@
       const txt = $('apk-update-banner-text');
       if (!banner || !detail || !detail.available) return;
       const mb = detail.size_bytes ? ` (${(detail.size_bytes / 1048576).toFixed(1)} MB)` : '';
-      if (txt) txt.textContent = `v${detail.version_name || detail.version_code} (build ${detail.version_code})${mb} ready to install.`;
+      const src = detail.source ? ` from ${detail.source}` : '';
+      if (txt) txt.textContent = `v${detail.version_name || detail.version_code}${mb}${src} ready to install.`;
       banner.classList.add('on');
     };
     window.addEventListener('minillama-apk-update-available', (ev) => showApkUpdateBanner(ev.detail));

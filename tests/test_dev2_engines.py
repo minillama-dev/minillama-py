@@ -238,7 +238,12 @@ def test_kobold_install_checks_sha(eng, monkeypatch):
         Path(dest).write_bytes(b"exe")
         return Path(dest)
     monkeypatch.setattr(eng.net, "download", dl)
-    monkeypatch.setattr(eng.os, "name", "nt")
+    real_os = eng.os
+    class _NtOs:
+        name = "nt"
+        def __getattr__(self, k):
+            return getattr(real_os, k)
+    monkeypatch.setattr(eng, "os", _NtOs())
     k.install()
     assert got["sha256"] == "abc" and k.installed() and k.installed_version() == "k1"
 

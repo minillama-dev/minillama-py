@@ -22,6 +22,7 @@ Private, local-first AI workspace for running GGUF language & vision models (`ll
   - Runs GGUF LLMs and Stable Diffusion directly on Android via Vulkan GPU, CPU, Hybrid, or NPU modes.
   - Dynamic **Phone Link** QR & 6-digit code pairing with `.local` mDNS support and rotating LAN tokens.
   - Hardened mobile privacy: anonymous `Mozilla/5.0` headers, reduced WebView User-Agent, and zero device metadata sent to external servers.
+  - Built-in **GitHub Releases Self-Updater**: automatically checks `minillama-dev` GitHub Releases, verifies the APK SHA-256 checksum against `SHA256SUMS.txt`, and upgrades in place without needing a PC.
 - **Performance Lab & Auto-Tune**: Live hardware telemetry, multi-GPU layer split and loop-aware tensor placement, safe OOM KV-cache fallbacks (`f16` -> `q8_0` -> `q4_0` without shrinking your context length), speculative decoding, and built-in benchmarking.
 
 ---
@@ -30,20 +31,17 @@ Private, local-first AI workspace for running GGUF language & vision models (`ll
 
 ### Option 1: Install via `pip` (Wheel, GitHub, or PyPI)
 
-Because MiniLlama is packaged as a standard Python wheel (`minillama-0.2.0-py3-none-any.whl`), you can install it directly with `pip`:
+Because MiniLlama is packaged as a standard Python wheel (`minillama-0.2.1-py3-none-any.whl`), you can install it directly with `pip`:
 
 ```bash
-# From a downloaded release wheel:
-pip install minillama-0.2.0-py3-none-any.whl
-
-# Directly from a GitHub Release URL:
-pip install https://github.com/minillama-dev/minillama-py/releases/download/v0.2.0/minillama-0.2.0-py3-none-any.whl
-
-# Directly from the GitHub repository:
-pip install git+https://github.com/minillama-dev/minillama-py.git
-
-# Once published to PyPI:
+# Directly from PyPI:
 pip install minillama
+
+# Or from a downloaded GitHub Release wheel:
+pip install https://github.com/minillama-dev/minillama-py/releases/download/v0.2.1/minillama-0.2.1-py3-none-any.whl
+
+# Or straight from the GitHub repository:
+pip install git+https://github.com/minillama-dev/minillama-py.git
 ```
 
 After installing via `pip`, download the optimal inference engine for your GPU and launch the app:

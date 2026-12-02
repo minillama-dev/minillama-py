@@ -135,7 +135,12 @@ def test_kill_by_port_german_netstat(comfy, monkeypatch):
             return types.SimpleNamespace(stdout=out)
         killed.append(cmd[2])
         return types.SimpleNamespace(stdout="")
-    monkeypatch.setattr(comfy.os, "name", "nt")
+    real_os = comfy.os
+    class _NtOs:
+        name = "nt"
+        def __getattr__(self, k):
+            return getattr(real_os, k)
+    monkeypatch.setattr(comfy, "os", _NtOs())
     monkeypatch.setattr(comfy.subprocess, "run", run)
     comfy._kill_by_port()
     assert killed == ["6988"]

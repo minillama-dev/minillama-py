@@ -299,7 +299,12 @@ def test_stop_kills_owned_process_and_does_not_free(comfy, monkeypatch):
         return types.SimpleNamespace(stdout="", returncode=0)
 
     monkeypatch.setattr(comfy, "_proc", P())
-    monkeypatch.setattr(comfy.os, "name", "nt")
+    real_os = comfy.os
+    class _NtOs:
+        name = "nt"
+        def __getattr__(self, k):
+            return getattr(real_os, k)
+    monkeypatch.setattr(comfy, "os", _NtOs())
     monkeypatch.setattr(comfy.subprocess, "run", run)
     monkeypatch.setattr(comfy, "running", lambda: True)
     monkeypatch.setattr(comfy, "_kill_by_port", lambda: calls.append(["kill-port"]))

@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val propVersionCode = (project.findProperty("minillamaVersionCode") as String?)?.toIntOrNull() ?: 2
-val propVersionName = (project.findProperty("minillamaVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "1.1.0"
+val propVersionCode = (project.findProperty("minillamaVersionCode") as String?)?.toIntOrNull() ?: 19
+val propVersionName = (project.findProperty("minillamaVersionName") as String?)?.takeIf { it.isNotBlank() } ?: "0.2.1"
 val propStoreFile = (project.findProperty("minillamaStoreFile") as String?)?.trim().orEmpty()
 val propStorePassword = (project.findProperty("minillamaStorePassword") as String?)?.trim().orEmpty()
 val propKeyAlias = (project.findProperty("minillamaKeyAlias") as String?)?.trim().orEmpty()

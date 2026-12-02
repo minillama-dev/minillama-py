@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "minillama"
-version = "0.2.0"
+version = "0.2.1"
 description = "A private local AI workspace for llama.cpp, ComfyUI media studios, and LAN/PWA access"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
   "requests>=2.31",
