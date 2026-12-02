@@ -1,0 +1,41 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Secrets, certs, keystores, logs
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.crt
+*.log
+.env
+.env.*
+
+# Model weights & caches
+*.gguf
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+
+# Android / Gradle build outputs
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/**/build/
+*.apk
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
