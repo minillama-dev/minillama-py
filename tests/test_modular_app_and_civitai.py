@@ -667,6 +667,8 @@ def test_apk_build_streaming_progress_and_logs(isolated_mod, monkeypatch):
         no_con = requests.post(f"{base}/api/modules/install", headers=hdr, json={"module": "android_apk", "force": True}, timeout=5)
         assert no_con.status_code == 400
 
+        import io
+        import tarfile
         import zipfile
         dl_calls = []
 
@@ -674,9 +676,16 @@ def test_apk_build_streaming_progress_and_logs(isolated_mod, monkeypatch):
             dl_calls.append(url)
             p = Path(dest)
             p.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(p, "w") as zf:
-                zf.writestr(f"gradle-{modules.GRADLE_VERSION}/bin/gradle.bat", "@echo off\n")
-                zf.writestr(f"gradle-{modules.GRADLE_VERSION}/bin/gradle", "#!/bin/sh\n")
+            if ".tar.gz" in p.name:
+                with tarfile.open(p, "w:gz") as tf:
+                    data = b"#!/bin/sh\n"
+                    ti = tarfile.TarInfo("jdk-17/bin/java")
+                    ti.size = len(data)
+                    tf.addfile(ti, io.BytesIO(data))
+            else:
+                with zipfile.ZipFile(p, "w") as zf:
+                    zf.writestr(f"gradle-{modules.GRADLE_VERSION}/bin/gradle.bat", "@echo off\n")
+                    zf.writestr(f"gradle-{modules.GRADLE_VERSION}/bin/gradle", "#!/bin/sh\n")
             if progress:
                 progress(10 * (1 << 20), 10 * (1 << 20))
             return p
