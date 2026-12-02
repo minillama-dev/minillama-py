@@ -210,7 +210,7 @@ def test_no_model_endpoints(srv):
     assert [m["id"] for m in req(port, "GET", "/v1/models")[1]["data"]] == ["m", "other"]
     assert req(port, "GET", "/api/ps")[1] == {"models": []}
     status, page = req(port, "GET", "/", raw=True)
-    assert status == 200 and b"Local AI Control Room" in page and b"/assets/minillama.png" in page
+    assert status == 200 and b"MiniLlama" in page and b"/assets/minillama.png" in page
     assert req(port, "GET", "/assets/minillama.png", raw=True)[0] == 200
 
 

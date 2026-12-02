@@ -121,8 +121,9 @@ class _LiveFileHandler(logging.FileHandler):
             want = self.baseFilename
         if os.environ.get("PYTEST_CURRENT_TEST"):
             import tempfile
-            tmp = os.path.normcase(os.path.abspath(tempfile.gettempdir()))
-            if not os.path.normcase(want).startswith(tmp):
+            tmp = os.path.normcase(str(Path(tempfile.gettempdir()).resolve()))
+            want_resolved = os.path.normcase(str(Path(want).resolve()))
+            if not want_resolved.startswith(tmp):
                 return  # a test that didn't isolate its folders: keep the real log clean
         if want != self.baseFilename:
             self.acquire()

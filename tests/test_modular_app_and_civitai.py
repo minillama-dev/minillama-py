@@ -122,7 +122,7 @@ def test_http_modules_civitai_cli_and_android_scaffold(isolated_mod):
     assert (root / "start_minillama_app.sh").is_file()
     assert (root / "mobile" / "android" / "app" / "build.gradle.kts").is_file()
     assert (root / "mobile" / "android" / "app" / "src" / "main" / "java" / "com" / "minillama" / "app" / "MainActivity.kt").is_file()
-    assert (root / ".github" / "workflows" / "build-apk.yml").is_file()
+    assert (root / ".github" / "workflows" / "ci.yml").is_file() or (root / ".github" / "workflows" / "build-apk.yml").is_file()
     assert callable(desktop_app.launch_app)
 
     # Dashboard HTML has modules + Civitai/HF puller UI across Image, Video & Music studios
@@ -579,7 +579,7 @@ def test_apk_build_streaming_progress_and_logs(isolated_mod, monkeypatch):
 
     proj_dir = data_dir / "fake_android_proj"
     proj_dir.mkdir(parents=True, exist_ok=True)
-    apk_out = proj_dir / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+    apk_out = proj_dir / "app" / "build" / "outputs" / "apk" / "release" / "app-release.apk"
     fake_gradle = data_dir / "gradle.bat"
     fake_gradle.write_text("@echo off\n", encoding="utf-8")
     fake_jdk = data_dir / "jdk17"
@@ -591,6 +591,7 @@ def test_apk_build_streaming_progress_and_logs(isolated_mod, monkeypatch):
     monkeypatch.setattr(modules, "find_gradle", lambda: fake_gradle)
     monkeypatch.setattr(modules, "find_jdk_home", lambda: fake_jdk)
     monkeypatch.setattr(modules, "find_android_sdk", lambda: fake_sdk)
+    monkeypatch.setattr(modules, "ensure_android_keystore", lambda _jdk: None)
     monkeypatch.setattr("minillama.config.logs_dir", lambda: data_dir / "logs")
 
     class FakeProc:

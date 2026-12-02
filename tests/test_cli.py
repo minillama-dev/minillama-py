@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import time
@@ -260,6 +261,7 @@ def fakepath(monkeypatch, tmp_path):
     return store
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows user PATH registry test")
 def test_path_add_is_idempotent_backs_up_and_keeps_type(iso, fakepath, capsys, tmp_path):
     from minillama import config
     rc, out, _ = run(["path", "add"], capsys)
@@ -274,6 +276,7 @@ def test_path_add_is_idempotent_backs_up_and_keeps_type(iso, fakepath, capsys, t
     assert "already" in run(["path", "add"], capsys)[1]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows user PATH registry test")
 def test_path_remove(fakepath, capsys, tmp_path):
     assert "was not on" in run(["path", "remove"], capsys)[1]
     run(["path", "add"], capsys)
@@ -345,6 +348,7 @@ def test_net_allow_deny_list(iso, capsys):
     assert "example.org" not in run(["net", "list"], capsys)[1]
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows Startup .lnk shortcut test")
 def test_autostart_off_moves_shortcut_to_trash_not_delete(iso, capsys):
     from minillama import autostart
     autostart.startup_dir().mkdir(parents=True)
