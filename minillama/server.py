@@ -2804,7 +2804,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._err(404, "LAN mode is off")
                 else:
                     use_https = self._query_flag(parsed_url.query, "https")
-                    url = lan.https_phone_url(include_token=True) if use_https else lan.phone_url(include_token=True)
+                    url = (lan.https_phone_url(include_token=True) if use_https else None) or lan.phone_url(include_token=True)
                     if not url:
                         self._err(500, "no LAN IPv4 address was found")
                     else:

@@ -6646,8 +6646,16 @@
     }
   }
   let lanQrMode = 'https';
+  let lanTlsAvailable = false;
   function paintLanQr(data) {
-    const useHttps = lanQrMode === 'https' && data && data.tls_available;
+    lanTlsAvailable = !!(data && data.tls_available);
+    if (!lanTlsAvailable && lanQrMode === 'https') {
+      lanQrMode = 'http';
+    }
+    document.querySelectorAll('#lan-qr-mode button').forEach(b => {
+      b.classList.toggle('active', b.dataset.qr === lanQrMode);
+    });
+    const useHttps = lanQrMode === 'https' && lanTlsAvailable;
     $('lan-qr').src = (useHttps ? '/minillama/lan/qr?https=1&t=' : '/minillama/lan/qr?t=') + Date.now();
   }
   async function refreshLan() {
@@ -6722,9 +6730,10 @@
   });
   document.querySelectorAll('#lan-qr-mode button').forEach(btn => {
     btn.addEventListener('click', () => {
-      lanQrMode = btn.dataset.qr || 'https';
-      document.querySelectorAll('#lan-qr-mode button').forEach(b => b.classList.toggle('active', b === btn));
-      $('lan-qr').src = (lanQrMode === 'https' ? '/minillama/lan/qr?https=1&t=' : '/minillama/lan/qr?t=') + Date.now();
+      const want = btn.dataset.qr || 'http';
+      lanQrMode = (want === 'https' && !lanTlsAvailable) ? 'http' : want;
+      document.querySelectorAll('#lan-qr-mode button').forEach(b => b.classList.toggle('active', b.dataset.qr === lanQrMode));
+      $('lan-qr').src = (lanQrMode === 'https' && lanTlsAvailable ? '/minillama/lan/qr?https=1&t=' : '/minillama/lan/qr?t=') + Date.now();
     });
   });
   $('lan-rotate').addEventListener('click', () => setLan(true, true).catch(e => toast(e.message)));
