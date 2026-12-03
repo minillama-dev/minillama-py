@@ -398,7 +398,7 @@ def firewall_commands(port: int | None = None) -> dict[str, str]:
     if sys.platform == "win32":
         add = (
             f'netsh advfirewall firewall add rule name="{FIREWALL_RULE}" '
-            f"dir=in action=allow protocol=TCP localport={ports_csv} profile=private"
+            f"dir=in action=allow protocol=TCP localport={ports_csv} profile=private,public remoteip=localsubnet"
         )
         delete = f'netsh advfirewall firewall delete rule name="{FIREWALL_RULE}"'
         return {"add": add, "delete": delete, "rule": FIREWALL_RULE, "port": str(port), "ports": ports_csv}
