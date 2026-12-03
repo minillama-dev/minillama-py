@@ -701,10 +701,11 @@ def _fetch_live_hf_trending_all(
                     best_w = cand
                     break
             pb = _infer_params_b(rid, None)
+            min_cat_gb = 3.8 if cat == "music" else (2.8 if cat == "video" else 1.8)
             if pb:
-                est = round(max(1.8, pb * (1.05 if "fp8" in best_w.lower() else 0.65 if best_w.lower().endswith(".gguf") else 2.0)), 1)
+                est = round(max(min_cat_gb, pb * (1.05 if "fp8" in best_w.lower() else 0.65 if best_w.lower().endswith(".gguf") else 2.0)), 1)
             else:
-                est = 2.1 if "1.5" in low_r else (6.6 if any(x in low_r for x in ("xl", "illustrious", "pony")) else (4.8 if cat == "music" else 6.8))
+                est = 2.1 if (cat == "image" and "1.5" in low_r) else (6.6 if any(x in low_r for x in ("xl", "illustrious", "pony")) else (5.6 if (cat == "music" and "1.5" in low_r) else (4.8 if cat == "music" else 6.8)))
             if est > budget_gb:
                 continue
             if any(x["id"].lower() == rid.lower() for x in media_live[cat]):

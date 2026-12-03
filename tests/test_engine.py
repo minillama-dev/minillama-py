@@ -1,4 +1,4 @@
-"""Tests for minillama.engine (Dev 2). All network I/O is mocked."""
+"""Tests for minillama.engine. All network I/O is mocked."""
 
 from __future__ import annotations
 

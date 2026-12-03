@@ -71,7 +71,7 @@ def _alt_install_status() -> dict:
 
 
 def _engines_mod():
-    """Load engines.py if present. Dev 2 may still be editing it."""
+    """Load engines.py if present. Loaded dynamically on demand."""
     try:
         from . import engines
         return engines
@@ -162,7 +162,7 @@ def _strata_tune_pending(info) -> bool:
 
 
 def _tune_question_payload(info=None) -> Optional[dict]:
-    """{model, text} (plus engine/name for display) or None. Dev 2: tune_question(info)."""
+    """{model, text} (plus engine/name for display) or None. Queries tune_question(info)."""
     mod = _engines_mod()
     fn = getattr(mod, "tune_question", None) if mod is not None else None
     if not callable(fn):
@@ -226,7 +226,7 @@ def answer_tune(mgr: "Manager", model: str, yes: bool) -> dict:
         mgr._say(msg)
         return {"ok": True, "yes": False, "model": info.name, "message": msg, **mgr.ps()}
 
-    # Yes is recorded as pending; Dev 2 measures on the next Strata start.
+    # Yes is recorded as pending; Measured on the next Strata start.
     # If an eng.tune() ever appears, run it in the background only when idle.
     eng = (getattr(mod, "ENGINES", {}) or {}).get(eid) or getattr(mod, "get", lambda *_: None)(eid)
     tune_fn = getattr(eng, "tune", None) if eng is not None else getattr(mod, "tune", None)
@@ -255,7 +255,7 @@ def answer_tune(mgr: "Manager", model: str, yes: bool) -> dict:
 
 
 def _start_eng_tune(mgr: "Manager", eng, info, tune_fn) -> dict:
-    """Background eng.tune() if Dev 2 ever exposes one. Never used unless present."""
+    """Background eng.tune() if exposed by the engine. Never used unless present."""
     global _TUNE_THREAD
     with _TUNE_LOCK:
         if _TUNE_THREAD and _TUNE_THREAD.is_alive():
@@ -359,7 +359,7 @@ def _stats_payload(model: Optional[str] = None) -> dict:
 
 
 def _record_reply_stats(mgr: "Manager", timings: dict | None) -> None:
-    """Feed one llama.cpp timings block to Dev 2's stats store. Toasts on a new peak."""
+    """Feed one llama.cpp timings block to the stats store. Toasts on a new peak."""
     if not timings or mgr is None or not getattr(mgr, "info", None):
         return
     try:
@@ -1339,7 +1339,7 @@ def test_load(info: "models.ModelInfo", exe=None, ctx=512) -> tuple[bool, str]:
 
 # ------------------------------------------------------------- model-type switch
 # One central point: unload every other loaded model type before loading another.
-# Dev 2 comfy.py: free() unloads models but keeps ComfyUI up (use before an LLM);
+# comfy.py: free() unloads models but keeps ComfyUI up (use before an LLM);
 # stop() kills ComfyUI; running() says whether it is up.
 _UNLOAD_HOOKS: dict = {}
 _HTTP = {"server": None, "mgr": None, "port": None, "on_stop": None, "lock": threading.Lock()}

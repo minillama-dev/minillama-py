@@ -182,13 +182,26 @@ def _is_windows() -> bool:
 
 def home() -> Path:
     eng = config.data_dir() / "engines"
+    legacy = config.data_dir() / "comfyui"
     if _is_windows():
         portable = eng / "ComfyUI_windows_portable"
         native = eng / "ComfyUI"
-        return portable if (portable.exists() or not native.exists()) else native
+        if portable.exists():
+            return portable
+        if native.exists():
+            return native
+        if (legacy / "main.py").exists():
+            return legacy
+        return portable
     native = eng / "ComfyUI"
     portable = eng / "ComfyUI_windows_portable"
-    return native if (native.exists() or not portable.exists()) else portable
+    if native.exists():
+        return native
+    if portable.exists():
+        return portable
+    if (legacy / "main.py").exists():
+        return legacy
+    return native
 
 
 def _comfy_root() -> Path:
@@ -207,12 +220,24 @@ def output_dir() -> Path:
 
 def _python() -> Path:
     h = home()
+    embed_cpp = config.data_dir() / "python_embed"
     if _is_windows():
-        for cand in (h / "python_embeded" / "python.exe", h / "venv" / "Scripts" / "python.exe", h / ".venv" / "Scripts" / "python.exe"):
+        for cand in (
+            h / "python_embeded" / "python.exe",
+            h / "venv" / "Scripts" / "python.exe",
+            h / ".venv" / "Scripts" / "python.exe",
+            embed_cpp / "python.exe",
+        ):
             if cand.exists():
                 return cand
         return h / "python_embeded" / "python.exe"
-    for cand in (h / "venv" / "bin" / "python", h / ".venv" / "bin" / "python", h / "python_embeded" / "bin" / "python"):
+    for cand in (
+        h / "venv" / "bin" / "python",
+        h / ".venv" / "bin" / "python",
+        h / "python_embeded" / "bin" / "python",
+        embed_cpp / "bin" / "python3",
+        embed_cpp / "python" / "bin" / "python3",
+    ):
         if cand.exists():
             return cand
     return h / "venv" / "bin" / "python"

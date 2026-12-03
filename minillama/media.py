@@ -389,7 +389,7 @@ def _resolve_loras(kind: str, body: dict[str, Any], params: dict[str, Any], mode
             wanted = bool(default_video_loras(model=model))
         if wanted:
             return (), (
-                "LoRAs were requested but Dev 2's comfy.generate/build_workflow "
+                "LoRAs were requested but comfy.generate/build_workflow "
                 "does not accept a loras argument yet; skipped."
             )
         return (None if (kind == "video" and not specified) else ()), None

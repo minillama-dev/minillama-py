@@ -162,14 +162,14 @@ def test_config_dirs_per_os(monkeypatch, tmp_path):
     assert config.app_dir() == config.data_dir() == tmp_path / "custom"
 
 
-NVSMI = ("0, NVIDIA GeForce RTX 5070 Ti, 16303, 15000, 1303, 12.0, 621.24, 4, 16\n"
-         "1, NVIDIA RTX A4000, 16376, 16000, 376, 8.6, 621.24, 3, 1\n")
+NVSMI = ("0, NVIDIA GeForce RTX 4080, 16303, 15000, 1303, 12.0, 621.24, 4, 16\n"
+         "1, NVIDIA RTX 3090, 16376, 16000, 376, 8.6, 621.24, 3, 1\n")
 
 
 def test_nvidia_parse_and_link_score(monkeypatch):
     monkeypatch.setattr(hw, "_run", lambda cmd, timeout=10: NVSMI if "--query-gpu" in " ".join(cmd) else "")
     gpus = hw._nvidia()
-    assert [g["name"] for g in gpus] == ["NVIDIA GeForce RTX 5070 Ti", "NVIDIA RTX A4000"]
+    assert [g["name"] for g in gpus] == ["NVIDIA GeForce RTX 4080", "NVIDIA RTX 3090"]
     assert gpus[0]["vram_mb"] == 16303 and gpus[1]["pcie_width"] == 1 and gpus[0]["backend"] == "cuda"
     assert hw.link_score(gpus[0]) > hw.link_score(gpus[1]) > 0
 
@@ -186,12 +186,12 @@ def test_cuda_max_version(monkeypatch):
 
 
 def test_list_devices_parse(monkeypatch):
-    out = ("Available devices:\n  CUDA0: NVIDIA GeForce RTX 5070 Ti (16302 MiB, 14980 MiB free)\n"
-           "  CUDA1: NVIDIA RTX A4000 (16375 MiB, 16100 MiB free)\n")
+    out = ("Available devices:\n  CUDA0: NVIDIA GeForce RTX 4080 (16302 MiB, 14980 MiB free)\n"
+           "  CUDA1: NVIDIA RTX 3090 (16375 MiB, 16100 MiB free)\n")
     monkeypatch.setattr(hw, "_run", lambda cmd, timeout=10: out)
     devs = hw.list_devices("llama-server")
-    assert devs == [{"id": "CUDA0", "name": "NVIDIA GeForce RTX 5070 Ti", "total_mb": 16302, "free_mb": 14980},
-                    {"id": "CUDA1", "name": "NVIDIA RTX A4000", "total_mb": 16375, "free_mb": 16100}]
+    assert devs == [{"id": "CUDA0", "name": "NVIDIA GeForce RTX 4080", "total_mb": 16302, "free_mb": 14980},
+                    {"id": "CUDA1", "name": "NVIDIA RTX 3090", "total_mb": 16375, "free_mb": 16100}]
 
 
 @pytest.mark.parametrize("osn,gpus,cuda,expected", [

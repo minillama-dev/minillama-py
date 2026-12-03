@@ -1,4 +1,4 @@
-"""Dev 2: comfy.py unit tests (no ComfyUI needed)."""
+"""comfy.py unit tests (no ComfyUI needed)."""
 import json
 import struct
 import types

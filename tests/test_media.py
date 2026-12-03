@@ -1,4 +1,4 @@
-"""Dev 3: ComfyUI / media gaps not already covered by test_dev2_comfy.py.
+"""ComfyUI / media gaps not already covered by test_comfy.py.
 
 No ComfyUI process, no GPU, no downloads, no real HTTP: workflows are built
 in memory and generate()/free()/stop() are exercised with mocks.
@@ -144,7 +144,7 @@ def test_wan22_loras_folder_is_found_via_extra_paths(comfy, tmp_path, monkeypatc
 
 
 def test_extra_paths_point_at_forge_originals_not_copies(comfy, tmp_path, monkeypatch):
-    forge = tmp_path / "AI" / "SD_WebUI_Engine"
+    forge = tmp_path / "sd-forge"
     (forge / "models" / "Stable-diffusion").mkdir(parents=True)
     st(forge / "models" / "Stable-diffusion" / "pony.safetensors", SDXL, pad=50_000_001)
     cu = tmp_path / "engines" / "ComfyUI_windows_portable"

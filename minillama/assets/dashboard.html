@@ -16,6 +16,23 @@
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <title>MiniLlama</title>
+  <script>
+    (function () {
+      var b = window.MiniLlamaAndroid;
+      var isApk = !!(b && typeof b.isNativeApp === 'function' && b.isNativeApp());
+      var ua = (navigator.userAgent || '');
+      var isMobileBrowser = !isApk && /Android|iPhone|iPad|iPod/i.test(ua);
+      document.documentElement.dataset.platform = isApk ? 'android' : 'pc';
+      document.documentElement.dataset.uiMode = isApk ? 'android-apk' : (isMobileBrowser ? 'phone-web' : 'pc-desktop');
+      if (!isApk) {
+        try {
+          if (localStorage.getItem('minillama_compute_target') === 'phone') {
+            localStorage.setItem('minillama_compute_target', 'pc');
+          }
+        } catch (_) {}
+      }
+    })();
+  </script>
   <style>
     :root {
       color-scheme: dark;
@@ -92,7 +109,7 @@
     /* App Shell */
     .app { display: flex; height: 100dvh; width: 100%; overflow: hidden; position: relative; }
 
-    /* Sidebar (ChatGPT + Gemini Minimal Rail) */
+    /* Sidebar (Minimal Studio Rail) */
     .sidebar {
       width: var(--sidebar-w); flex: 0 0 var(--sidebar-w); height: 100%;
       background: var(--sidebar); border-right: 1px solid var(--line);
@@ -192,7 +209,7 @@
     .chat-hist-del:hover { background: rgba(248,113,113,.16); color: var(--red); opacity: 1; }
     .chat-hist-empty { padding: 8px 12px; font-size: 12px; color: var(--muted); }
 
-    /* Bottom User Profile Row (ChatGPT & Gemini style, zero subscription ads) */
+    /* Bottom User Profile Row (Minimal profile rail, zero subscription ads) */
     .sb-footer {
       border-top: 1px solid var(--line); padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -217,7 +234,7 @@
     /* Main Workspace */
     .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; background: var(--bg); position: relative; }
 
-    /* Minimal Top Header (borderless on Chat view like ChatGPT/Gemini) */
+    /* Minimal Top Header (borderless on Chat view) */
     .topbar {
       min-height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
       height: calc(var(--header-h) + env(safe-area-inset-top, 0px));
@@ -261,7 +278,7 @@
     .mobile-tabbar button.active { color: var(--accent); background: var(--accent-soft); }
     .mobile-tabbar button:active { transform: scale(.96); }
 
-    /* Model Picker Pill (ChatGPT / Gemini top-left selector) */
+    /* Model Picker Pill (Top-left model selector) */
     .model-picker { position: relative; min-width: 0; }
     .model-trigger {
       display: inline-flex; align-items: center; gap: 6px; max-width: min(320px, 52vw);
@@ -346,7 +363,7 @@
     .tag.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
     .tag.green { background: rgba(16, 185, 129, 0.15); color: var(--green); border-color: transparent; }
 
-    /* ==================== CHAT VIEW (ChatGPT + Gemini Empty-to-Docked Flow) ==================== */
+    /* ==================== CHAT VIEW (Empty-to-Docked Studio Flow) ==================== */
     #view-chat { overflow: hidden; position: relative; }
     .chat-ambient-glow {
       position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: 0;
@@ -371,7 +388,7 @@
     }
     .chat-container { width: 100%; max-width: 760px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
 
-    /* ChatGPT / Gemini Centered Greeting */
+    /* Centered Greeting */
     .chat-welcome {
       padding: 8px 0 6px; text-align: center;
       display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -385,7 +402,7 @@
       text-underline-offset: 6px; text-decoration-thickness: 2px;
     }
 
-    /* Quick Action Rows below Centered Composer (ChatGPT style) */
+    /* Quick Action Rows below Centered Composer (Quick action rows) */
     .welcome-quick-list {
       display: none; flex-direction: column; align-items: flex-start; gap: 2px;
       width: 100%; max-width: 680px; margin: 16px auto 0; padding: 0 8px;
@@ -501,7 +518,7 @@
     .typing-dots span:nth-child(3) { animation-delay: .3s; background: var(--accent-2); }
     @keyframes bounce { 0%, 80%, 100% { transform: scale(.65); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
 
-    /* Floating Pill Composer (ChatGPT / Gemini Exact Pill) */
+    /* Floating Pill Composer (Floating Pill Composer) */
     .composer-area {
       flex: 0 0 auto; padding: 6px 16px calc(12px + env(safe-area-inset-bottom, 0px));
       background: linear-gradient(to top, var(--bg) 78%, transparent);
@@ -968,6 +985,21 @@
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     }
 
+    /* Strict PC vs Android Phone GUI Separation */
+    html[data-platform="pc"] #compute-target-bar button[data-compute="phone"],
+    html[data-platform="pc"] #phone-models-card,
+    html[data-platform="pc"] #image-phone-accel-bar,
+    html[data-platform="pc"] #phone-accel-bar,
+    html[data-platform="pc"] #ob-rec-target-seg,
+    html[data-platform="pc"] #apk-update-banner,
+    html[data-platform="pc"] .phone-unsupported-banner,
+    html[data-platform="pc"] #local-autodownload-row {
+      display: none !important;
+    }
+    html[data-ui-mode="pc-desktop"] .mobile-tabbar {
+      display: none !important;
+    }
+
     /* Responsive Breakpoints */
     @media (max-width: 1100px) {
       .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -976,24 +1008,33 @@
       .studio-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 860px) {
-      .sidebar {
+      html:not([data-ui-mode="pc-desktop"]) .sidebar {
         position: fixed; left: 0; top: 0; bottom: 0; width: min(288px, 84vw);
         transform: translateX(-102%); margin-left: 0 !important; box-shadow: var(--shadow);
       }
-      .app.mobile-open .sidebar { transform: translateX(0); }
-      .app.mobile-open .sidebar-backdrop { display: block; }
-      .app:not(.sidebar-collapsed) #sb-open { display: inline-grid; }
-      .sb-more-popover {
+      html:not([data-ui-mode="pc-desktop"]) .app.mobile-open .sidebar { transform: translateX(0); }
+      html:not([data-ui-mode="pc-desktop"]) .app.mobile-open .sidebar-backdrop { display: block; }
+      html:not([data-ui-mode="pc-desktop"]) .app:not(.sidebar-collapsed) #sb-open { display: inline-grid; }
+      html:not([data-ui-mode="pc-desktop"]) .sb-more-popover {
         position: static; width: 100%; margin-top: 4px; box-shadow: none;
         background: rgba(255,255,255,0.025); border-radius: 13px;
       }
-      .mobile-tabbar { display: grid; }
+      html:not([data-ui-mode="pc-desktop"]) .mobile-tabbar { display: grid; }
       .two-col, .rec-grid { grid-template-columns: 1fr; }
       .kv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .status-pill span#status-label { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
       .page-inner { padding: 18px 14px 28px; }
       .composer-area { padding: 6px 12px 10px; }
       .topbar { padding: env(safe-area-inset-top, 0px) 10px 0 8px; gap: 6px; }
+    }
+    @media (max-width: 700px) {
+      html[data-ui-mode="pc-desktop"] .sidebar {
+        position: fixed; left: 0; top: 0; bottom: 0; width: min(288px, 84vw);
+        transform: translateX(-102%); margin-left: 0 !important; box-shadow: var(--shadow);
+      }
+      html[data-ui-mode="pc-desktop"] .app.mobile-open .sidebar { transform: translateX(0); }
+      html[data-ui-mode="pc-desktop"] .app.mobile-open .sidebar-backdrop { display: block; }
+      html[data-ui-mode="pc-desktop"] .app:not(.sidebar-collapsed) #sb-open { display: inline-grid; }
     }
     @media (max-width: 580px) {
       :root { --header-h: 50px; }
@@ -1545,7 +1586,7 @@
         <div class="page-head">
           <div>
             <h1>Image Studio</h1>
-            <p>Generate artwork locally with SDXL, SD 1.5, SD3, or Flux via ComfyUI (or SD 1.5 / Illustrious / SDXL directly on Phone).</p>
+            <p id="image-studio-subtitle">Generate artwork locally with SDXL, SD 1.5, SD3, or Flux via ComfyUI.</p>
           </div>
           <span class="tag accent" id="image-status">Ready</span>
         </div>
@@ -1555,7 +1596,7 @@
           <button type="button" class="btn sm" data-switch-compute="pc" data-pc-only="1">Use PC</button>
         </div>
 
-        <div class="accel-inline-bar" id="image-phone-accel-bar" style="margin-bottom:14px">
+        <div class="accel-inline-bar" id="image-phone-accel-bar" style="display:none;margin-bottom:14px">
           <div style="min-width:0">
             <strong style="font-size:12px;display:block">MiniLlama SD Engine (SD 1.0 · SD 1.5 · SDXL)</strong>
             <span class="muted" id="image-phone-hw-summary" style="font-size:11px">Detecting hardware…</span>
@@ -1898,13 +1939,13 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW: LOCAL MEDIA (OFFLINE VAULT) ==================== -->
+    <!-- ==================== VIEW: LOCAL MEDIA (LIBRARY / OFFLINE VAULT) ==================== -->
     <section class="view" id="view-local-media">
       <div class="page-inner">
         <div class="page-head">
           <div>
-            <h1>Local Media</h1>
-            <p>Offline vault for auto-downloaded chats, images, videos, and music — hidden from the Android Photos app, saveable anywhere in storage.</p>
+            <h1 id="local-media-title">Media &amp; Chat Library</h1>
+            <p id="local-media-subtitle">All generated images, videos, music tracks, and saved chat sessions stored locally on your PC.</p>
           </div>
           <span class="tag accent" id="local-media-status">Ready</span>
         </div>
@@ -1912,18 +1953,18 @@
         <article class="card">
           <div class="card-body form-stack">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-              <label class="switch-row">
+              <label class="switch-row" id="local-autodownload-row">
                 <input type="checkbox" id="local-autodownload-toggle" checked>
                 Auto-download media &amp; chats offline (hidden from Photos app)
               </label>
               <div class="actions-row" style="flex-wrap:wrap">
-                <button class="btn sm" id="local-media-sync-btn" type="button" data-pc-only="1">↻ Sync now</button>
-                <button class="btn sm" id="local-chats-export-btn" type="button">Save chats JSON…</button>
+                <button class="btn sm" id="local-media-sync-btn" type="button" data-pc-only="1">↻ Refresh library</button>
+                <button class="btn sm" id="local-chats-export-btn" type="button">Export chats JSON…</button>
                 <button class="btn sm" id="local-media-qr-btn" type="button" style="display:none">Scan PC-Link QR</button>
                 <button class="btn sm" id="local-media-settings-btn" type="button" style="display:none">APK Settings</button>
               </div>
             </div>
-            <div class="field-hint" id="local-media-summary">UI always auto-updates when connected to your PC and runs offline after the first QR scan.</div>
+            <div class="field-hint" id="local-media-summary">Stored privately on your local hardware.</div>
             <div class="chip-row" id="local-media-filters">
               <button class="chip active" type="button" data-lmfilter="all">All</button>
               <button class="chip" type="button" data-lmfilter="chats">Chats</button>
@@ -1936,10 +1977,10 @@
 
         <article class="card" style="margin-top:16px">
           <div class="card-head">
-            <div><div class="card-title">Downloaded Offline Items</div><div class="card-kicker">Play offline or tap "Save to Storage…" to copy into any folder on your device</div></div>
+            <div><div class="card-title" id="local-media-card-title">Saved Media &amp; Chats</div><div class="card-kicker" id="local-media-card-kicker">Play, inspect, download, or reopen your local creations</div></div>
           </div>
           <div class="card-body">
-            <div class="saved-gallery-grid" id="local-media-grid"><div class="empty">Loading local offline vault…</div></div>
+            <div class="saved-gallery-grid" id="local-media-grid"><div class="empty">Loading local library…</div></div>
           </div>
         </article>
       </div>
@@ -2913,10 +2954,45 @@
   }
   const PC_ONLY_VIEWS = new Set(['music', 'video', 'overview', 'performance', 'engine']);
 
+  function isMobileWebClient() {
+    return !isAndroidNative() && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  }
+
   function applyPcVisibility() {
     const nativeApk = isAndroidNative();
     const pcOk = isPcAvailable();
+    document.documentElement.dataset.platform = nativeApk ? 'android' : 'pc';
+    document.documentElement.dataset.uiMode = nativeApk ? 'android-apk' : (isMobileWebClient() ? 'phone-web' : 'pc-desktop');
     document.body.classList.toggle('pc-unavailable', !pcOk);
+
+    // Update Image Studio & Library labels strictly per platform (PC vs Android APK)
+    const imgSub = $('image-studio-subtitle');
+    if (imgSub) {
+      imgSub.textContent = nativeApk
+        ? 'Generate artwork locally with SDXL, SD 1.5, SD3, or Flux via ComfyUI (or SD 1.5 / Illustrious / SDXL directly on Phone).'
+        : 'Generate artwork locally with SDXL, SD 1.5, SD3, or Flux via ComfyUI.';
+    }
+    const lmTitle = $('local-media-title');
+    const lmSub = $('local-media-subtitle');
+    const lmCardTitle = $('local-media-card-title');
+    const lmCardKicker = $('local-media-card-kicker');
+    const lmSyncBtn = $('local-media-sync-btn');
+    if (lmTitle) lmTitle.textContent = nativeApk ? 'Offline Vault' : 'Media & Chat Library';
+    if (lmSub) {
+      lmSub.textContent = nativeApk
+        ? 'Offline vault for auto-downloaded chats, images, videos, and music — hidden from the Android Photos app, saveable anywhere in storage.'
+        : 'All generated images, videos, music tracks, and saved chat sessions stored locally on your PC.';
+    }
+    if (lmCardTitle) lmCardTitle.textContent = nativeApk ? 'Downloaded Offline Items' : 'Saved Media & Chats';
+    if (lmCardKicker) {
+      lmCardKicker.textContent = nativeApk
+        ? 'Play offline or tap "Save to Storage…" to copy into any folder on your device'
+        : 'Play, inspect, download, or reopen your local creations';
+    }
+    if (lmSyncBtn) lmSyncBtn.textContent = nativeApk ? '↻ Sync now' : '↻ Refresh library';
+
+    const pcComputeBtn = document.querySelector('#compute-target-bar button[data-compute="pc"]');
+    if (pcComputeBtn) pcComputeBtn.textContent = nativeApk ? 'PC' : 'Local PC';
 
     // Update Phone link / Scan PC-Link QR tab labels & view headers
     const navPhoneLbl = $('nav-phone-label');
@@ -2931,9 +3007,11 @@
     }
     const modelsSub = $('models-subtitle');
     if (modelsSub) {
-      modelsSub.textContent = pcOk
-        ? 'Local GGUF models registered with MiniLlama & on-device Android models.'
-        : 'On-device GGUF LLMs (text + vision) & Stable Diffusion models stored privately on your phone.';
+      modelsSub.textContent = nativeApk
+        ? (pcOk
+          ? 'Local GGUF models registered with MiniLlama & on-device Android models.'
+          : 'On-device GGUF LLMs (text + vision) & Stable Diffusion models stored privately on your phone.')
+        : 'Local GGUF models registered on this PC.';
     }
 
     // Update 5th mobile tabbar button: direct "PC-Link QR" when standalone, "More" when PC connected
@@ -3000,8 +3078,9 @@
   }
 
   function getComputeTarget() {
+    const isApk = isAndroidNative();
     const b = window.MiniLlamaAndroid;
-    if (b && typeof b.getComputeTarget === 'function') {
+    if (isApk && b && typeof b.getComputeTarget === 'function') {
       try {
         const t = String(b.getComputeTarget() || (isPcAvailable() ? 'pc' : 'phone')).toLowerCase();
         if (t === 'pc' || t === 'phone' || t === 'cloud') {
@@ -3013,52 +3092,68 @@
     }
     try {
       const saved = localStorage.getItem('minillama_compute_target');
-      if (saved === 'pc' || saved === 'phone' || saved === 'cloud') state.computeTarget = saved;
+      if (saved === 'pc' || saved === 'cloud' || (isApk && saved === 'phone')) {
+        state.computeTarget = saved;
+      } else if (!isApk && saved === 'phone') {
+        state.computeTarget = 'pc';
+        localStorage.setItem('minillama_compute_target', 'pc');
+      }
     } catch (_) {}
+    if (!isApk && state.computeTarget === 'phone') {
+      state.computeTarget = 'pc';
+    }
     const cur = state.computeTarget || (isPcAvailable() ? 'pc' : 'phone');
     return (!isPcAvailable() && cur === 'pc') ? 'phone' : cur;
   }
   function applyComputeTargetUi() {
+    const isApk = isAndroidNative();
     const t = getComputeTarget();
     document.querySelectorAll('#compute-target-bar button').forEach(btn => {
+      if (!isApk && btn.dataset.compute === 'phone') {
+        btn.style.display = 'none';
+        btn.classList.remove('active');
+        return;
+      }
       btn.classList.toggle('active', btn.dataset.compute === t);
     });
-    const isPhone = t === 'phone';
-    const isApk = isAndroidNative();
+    const isPhone = isApk && t === 'phone';
     ['music-phone-unsupported', 'image-phone-unsupported', 'video-phone-unsupported'].forEach(id => {
       const el = $(id);
       if (el) el.style.display = isPhone ? 'flex' : 'none';
     });
     const imgAccelBar = $('image-phone-accel-bar');
     if (imgAccelBar) imgAccelBar.style.display = (isApk && isPhone) ? 'flex' : 'none';
-    // Also hide PC-only image controls when Phone compute target is active even while PC is connected
+    // Hide PC-only image controls only when Android Phone compute target is active
     ['image-loras-wrap', 'image-upscale-wrap', 'image-sampler-row'].forEach(id => {
       const el = $(id);
       if (el) el.style.display = isPhone ? 'none' : '';
     });
     const spEl = $('chat-live-speed');
     if (spEl && !state.chatAbort && !state.phoneChatActive) {
-      if (t === 'phone') spEl.textContent = 'On-Device Phone Inference (GPU · CPU · NPU)';
+      if (isPhone) spEl.textContent = 'On-Device Phone Inference (GPU · CPU · NPU)';
       else if (t === 'cloud') spEl.textContent = 'Cloud API Inference';
       else spEl.textContent = 'Local streaming · /v1/chat/completions';
     }
     renderModelMenu();
   }
   function setComputeTarget(t) {
-    let clean = (t === 'phone' || t === 'cloud') ? t : 'pc';
-    if (clean === 'pc' && !isPcAvailable()) {
+    const isApk = isAndroidNative();
+    let clean = (t === 'cloud' || (isApk && t === 'phone')) ? t : 'pc';
+    if (!isApk && t === 'phone') {
+      clean = 'pc';
+    } else if (clean === 'pc' && !isPcAvailable()) {
       clean = 'phone';
       toast('MiniLlama PC is not connected — scan PC-Link QR first.');
     }
     state.computeTarget = clean;
     try { localStorage.setItem('minillama_compute_target', clean); } catch (_) {}
     const b = window.MiniLlamaAndroid;
-    if (b && typeof b.setComputeTarget === 'function') {
+    if (isApk && b && typeof b.setComputeTarget === 'function') {
       try { b.setComputeTarget(clean); } catch (_) {}
     }
     applyComputeTargetUi();
     refreshMediaModels();
-    const label = clean === 'phone' ? 'Phone (Local GGUF / SD)' : (clean === 'cloud' ? 'Cloud API' : 'MiniLlama PC');
+    const label = clean === 'phone' ? 'Phone (Local GGUF / SD)' : (clean === 'cloud' ? 'Cloud API' : 'Local PC');
     toast(`Compute target switched to ${label}`);
   }
 
@@ -3164,7 +3259,9 @@
     applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
   });
 
-  const isMobile = () => window.innerWidth <= 860;
+  const isMobile = () => document.documentElement.dataset.uiMode === 'pc-desktop'
+    ? window.innerWidth <= 700
+    : window.innerWidth <= 860;
   function closeMorePopover() {
     $('sb-more-popover')?.classList.remove('open');
     $('sb-more-btn')?.setAttribute('aria-expanded', 'false');
@@ -3278,7 +3375,7 @@
     }
     if (name === 'models') {
       if (pcOk) refreshPullStatus();
-      refreshPhoneModels();
+      if (isAndroidNative()) refreshPhoneModels();
     }
     if (name === 'engine' && pcOk) { refreshAllEngines(); refreshModules(); }
     if (name === 'phone') {
@@ -7529,6 +7626,17 @@
 
   /* -------------------- Local Offline Media & Chats Vault -------------------- */
   let localMediaFilter = 'all';
+  let pcLibraryItems = [];
+  let pcLibraryLoadedOnce = false;
+
+  async function fetchPcLibraryGallery() {
+    if (!isPcAvailable() || isAndroidNative()) return;
+    try {
+      const res = await api('/api/media/gallery');
+      pcLibraryItems = Array.isArray(res.items) ? res.items : [];
+      pcLibraryLoadedOnce = true;
+    } catch (_) {}
+  }
 
   function exportTextAsDownload(filename, text, mime = 'application/json') {
     const blob = new Blob([text], { type: mime });
@@ -7541,11 +7649,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function refreshLocalMediaView() {
+  function refreshLocalMediaView(fetchFresh = false) {
     const grid = $('local-media-grid');
     if (!grid) return;
     const bridge = window.MiniLlamaAndroid;
-    const hasApk = !!(bridge && typeof bridge.listLocalMedia === 'function');
+    const hasApk = isAndroidNative() && !!(bridge && typeof bridge.listLocalMedia === 'function');
 
     const toggle = $('local-autodownload-toggle');
     const summaryEl = $('local-media-summary');
@@ -7553,8 +7661,8 @@
     const badge = $('nav-local-media-badge');
     const qrBtn = $('local-media-qr-btn');
     const setBtn = $('local-media-settings-btn');
-    if (qrBtn) qrBtn.style.display = (bridge && typeof bridge.scanQrCode === 'function') ? '' : 'none';
-    if (setBtn) setBtn.style.display = (bridge && typeof bridge.openSettings === 'function') ? '' : 'none';
+    if (qrBtn) qrBtn.style.display = (hasApk && typeof bridge.scanQrCode === 'function') ? '' : 'none';
+    if (setBtn) setBtn.style.display = (hasApk && typeof bridge.openSettings === 'function') ? '' : 'none';
 
     let payload = { items: [], stats: { images: 0, videos: 0, music: 0, total_bytes: 0, chats_count: 0 }, auto_download: true, offline: false, ui_version: '' };
     if (hasApk) {
@@ -7566,14 +7674,26 @@
         statusEl.textContent = payload.offline ? 'Offline vault' : (payload.auto_download === false ? 'Auto-download off' : 'Auto-sync active');
       }
     } else {
-      try {
-        const storedAuto = localStorage.getItem('minillama_autodownload_pref');
-        if (toggle && storedAuto !== null) toggle.checked = storedAuto === '1';
-      } catch (_) {}
-      if (statusEl) statusEl.textContent = 'Browser mode';
+      if (statusEl) statusEl.textContent = 'Local PC';
+      if ((fetchFresh || !pcLibraryLoadedOnce) && !refreshLocalMediaView._loadingPc) {
+        refreshLocalMediaView._loadingPc = true;
+        fetchPcLibraryGallery().finally(() => {
+          refreshLocalMediaView._loadingPc = false;
+          refreshLocalMediaView(false);
+        });
+      }
     }
 
-    const items = Array.isArray(payload.items) ? payload.items : [];
+    const items = hasApk
+      ? (Array.isArray(payload.items) ? payload.items : [])
+      : pcLibraryItems.map(it => ({
+          id: it.id,
+          name: it.name || it.id,
+          kind: it.kind || 'image',
+          size: Number(it.bytes || it.size || 0),
+          local_url: it.url || `/api/media/gallery/${encodeURIComponent(it.id)}`,
+          pc_item: true,
+        }));
     const chats = (state.chats || []).filter(c => (c.messages || []).length > 0);
     const totalCount = items.length + chats.length;
     if (badge) {
@@ -7581,14 +7701,19 @@
       badge.textContent = String(totalCount);
     }
     if (summaryEl) {
-      const st = payload.stats || {};
-      summaryEl.textContent = hasApk
-        ? `${chats.length} chats · ${st.images || 0} images · ${st.videos || 0} videos · ${st.music || 0} music (${fmtBytes(st.total_bytes || 0)}) hidden from Android Photos. UI always auto-updates online.`
-        : `${chats.length} cached chats in browser storage. Open in the MiniLlama Android APK for automatic hidden offline media sync and arbitrary storage saving.`;
+      if (hasApk) {
+        const st = payload.stats || {};
+        summaryEl.textContent = `${chats.length} chats · ${st.images || 0} images · ${st.videos || 0} videos · ${st.music || 0} music (${fmtBytes(st.total_bytes || 0)}) hidden from Android Photos. UI always auto-updates online.`;
+      } else {
+        const imgCount = items.filter(x => x.kind === 'image').length;
+        const vidCount = items.filter(x => x.kind === 'video').length;
+        const musCount = items.filter(x => x.kind === 'music').length;
+        const bytesSum = items.reduce((acc, x) => acc + (x.size || 0), 0);
+        summaryEl.textContent = `${chats.length} saved chats · ${imgCount} images · ${vidCount} videos · ${musCount} music tracks (${fmtBytes(bytesSum)}) stored locally on your PC.`;
+      }
     }
 
     if (!$('view-local-media')?.classList.contains('active')) {
-      // Never instantiate WebView media decoders while Local Media is hidden
       grid.replaceChildren();
       return;
     }
@@ -7639,7 +7764,7 @@
       card.className = 'saved-card';
       if (it.kind === 'image') {
         const img = document.createElement('img');
-        img.src = it.local_url; img.alt = it.name || 'Offline image'; img.loading = 'lazy';
+        img.src = it.local_url; img.alt = it.name || 'Saved image'; img.loading = 'lazy';
         card.append(img);
       } else if (it.kind === 'video') {
         card.append(createLazyVideoEl(it.local_url, it.name || it.id || 'Saved video'));
@@ -7655,25 +7780,45 @@
       nm.textContent = it.name || it.id;
       const sub = document.createElement('div');
       sub.style.cssText = 'font-size:11.5px;color:var(--muted)';
-      sub.textContent = `${it.kind || 'media'} · ${fmtBytes(it.size || 0)} · hidden offline`;
+      sub.textContent = hasApk
+        ? `${it.kind || 'media'} · ${fmtBytes(it.size || 0)} · hidden offline`
+        : `${it.kind || 'media'} · ${fmtBytes(it.size || 0)} · local output`;
       const acts = document.createElement('div');
       acts.className = 'saved-actions';
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button'; saveBtn.className = 'btn sm primary'; saveBtn.textContent = 'Save to Storage…';
-      saveBtn.addEventListener('click', () => {
-        if (bridge && typeof bridge.exportLocalMedia === 'function') {
-          bridge.exportLocalMedia(it.id);
-        }
-      });
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button'; delBtn.className = 'btn sm danger'; delBtn.textContent = 'Remove';
-      delBtn.addEventListener('click', () => {
-        if (bridge && typeof bridge.deleteLocalMedia === 'function') {
-          bridge.deleteLocalMedia(it.id);
-          refreshLocalMediaView();
-        }
-      });
-      acts.append(saveBtn, delBtn);
+      if (hasApk) {
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button'; saveBtn.className = 'btn sm primary'; saveBtn.textContent = 'Save to Storage…';
+        saveBtn.addEventListener('click', () => {
+          if (bridge && typeof bridge.exportLocalMedia === 'function') {
+            bridge.exportLocalMedia(it.id);
+          }
+        });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn sm danger'; delBtn.textContent = 'Remove';
+        delBtn.addEventListener('click', () => {
+          if (bridge && typeof bridge.deleteLocalMedia === 'function') {
+            bridge.deleteLocalMedia(it.id);
+            refreshLocalMediaView();
+          }
+        });
+        acts.append(saveBtn, delBtn);
+      } else {
+        const dlLink = document.createElement('a');
+        dlLink.className = 'btn sm primary';
+        dlLink.href = it.local_url;
+        dlLink.download = it.name || 'output';
+        dlLink.textContent = 'Download';
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button'; delBtn.className = 'btn sm danger'; delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          try {
+            await api(`/api/media/gallery/${encodeURIComponent(it.id)}`, { method: 'DELETE' });
+            pcLibraryItems = pcLibraryItems.filter(x => x.id !== it.id);
+            refreshLocalMediaView(false);
+          } catch (e) { toast(e.message); }
+        });
+        acts.append(dlLink, delBtn);
+      }
       meta.append(nm, sub, acts);
       card.append(meta);
       grid.append(card);
@@ -7683,8 +7828,10 @@
       const emp = document.createElement('div');
       emp.className = 'empty';
       emp.textContent = localMediaFilter === 'chats'
-        ? 'No offline chats saved yet.'
-        : 'No auto-downloaded offline media yet. Connect to your PC or tap Sync now.';
+        ? 'No saved chats yet.'
+        : (hasApk
+          ? 'No auto-downloaded offline media yet. Connect to your PC or tap Sync now.'
+          : 'No generated media or saved chats in your local PC library yet.');
       grid.append(emp);
     }
   }
@@ -7710,12 +7857,13 @@
   });
 
   $('local-media-sync-btn')?.addEventListener('click', () => {
-    if (window.MiniLlamaAndroid && typeof window.MiniLlamaAndroid.syncNow === 'function') {
+    if (isAndroidNative() && window.MiniLlamaAndroid && typeof window.MiniLlamaAndroid.syncNow === 'function') {
       window.MiniLlamaAndroid.syncNow();
       toast('Syncing UI & local media vault…');
     } else {
       refreshAll();
-      refreshLocalMediaView();
+      refreshLocalMediaView(true);
+      toast('Refreshed local PC library');
     }
   });
 
@@ -8168,17 +8316,22 @@
   let obMediaPollTimer = null;
 
   function defaultRecTarget() {
+    if (!isAndroidNative()) return 'pc';
     if (!isPcAvailable()) return 'phone';
-    if (isAndroidNative() && getComputeTarget() === 'phone') return 'phone';
+    if (getComputeTarget() === 'phone') return 'phone';
     return 'pc';
   }
 
   function syncObTargetButtons() {
-    if (!isPcAvailable() && obRecTarget === 'pc') obRecTarget = 'phone';
+    if (!isAndroidNative()) {
+      obRecTarget = 'pc';
+    } else if (!isPcAvailable() && obRecTarget === 'pc') {
+      obRecTarget = 'phone';
+    }
     document.querySelectorAll('#ob-rec-target-seg button[data-ob-target]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.obTarget === obRecTarget);
     });
-    const isPhoneTarget = obRecTarget === 'phone';
+    const isPhoneTarget = isAndroidNative() && obRecTarget === 'phone';
     if ($('ob-custom-llm-btn')) $('ob-custom-llm-btn').textContent = isPhoneTarget ? 'Download to Phone' : 'Download to PC';
     if ($('ob-custom-media-btn')) $('ob-custom-media-btn').textContent = isPhoneTarget ? 'Download to Phone' : 'Download to PC';
     if (isPhoneTarget && obMediaCat !== 'image') {
@@ -8292,6 +8445,7 @@
 
   document.querySelectorAll('#ob-rec-target-seg button[data-ob-target]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (!isAndroidNative()) return;
       const next = btn.dataset.obTarget === 'phone' ? 'phone' : 'pc';
       if (next === 'pc' && !isPcAvailable()) {
         toast('MiniLlama PC is not connected — pair a PC first or stay on Phone.');
@@ -8453,13 +8607,84 @@
     };
   }
 
+  async function buildPcFallbackRecommendations() {
+    let gpuName = 'Local PC GPU';
+    let totalGb = 16.0;
+    let availGb = 12.0;
+    let ramTotalGb = 32.0;
+    let ramAvailGb = 24.0;
+    let hasGpu = false;
+    const gpusFromPs = Array.isArray(state.ps?.gpus) ? state.ps.gpus : [];
+    let gpus = gpusFromPs;
+    if (!gpus.length) {
+      try {
+        const hwInfo = await api('/api/hw');
+        if (Array.isArray(hwInfo.gpus)) gpus = hwInfo.gpus;
+        if (hwInfo.ram_total_mb) ramTotalGb = Math.round((Number(hwInfo.ram_total_mb) / 1024) * 10) / 10;
+        if (hwInfo.ram_avail_mb) ramAvailGb = Math.round((Number(hwInfo.ram_avail_mb) / 1024) * 10) / 10;
+      } catch (_) {}
+    }
+    if (gpus.length) {
+      hasGpu = true;
+      const best = [...gpus].sort((a, b) => Number(b.free_mb ?? b.vram_free_mb ?? b.total_mb ?? b.vram_total_mb ?? 0) - Number(a.free_mb ?? a.vram_free_mb ?? a.total_mb ?? a.vram_total_mb ?? 0))[0];
+      const totMb = Number(best.total_mb ?? best.vram_total_mb ?? best.vram_mb ?? 0);
+      const frMb = Number(best.free_mb ?? best.vram_free_mb ?? (totMb - Number(best.used_mb ?? best.vram_used_mb ?? 0)));
+      gpuName = best.name || 'Local PC GPU';
+      if (gpus.length > 1) gpuName += ` (+${gpus.length - 1} GPU)`;
+      totalGb = Math.max(1.0, Math.round((totMb / 1024) * 10) / 10);
+      availGb = Math.max(0.5, Math.round(((frMb > 0 ? frMb : totMb) / 1024) * 10) / 10);
+    } else {
+      gpuName = 'Local PC System RAM';
+      totalGb = ramTotalGb;
+      availGb = ramAvailGb;
+    }
+    const budgetGb = Math.max(1.0, Math.round((availGb - 0.5) * 10) / 10);
+    const pcLlms = [
+      { id: 'Qwen/Qwen3-14B-GGUF', name: 'Qwen3 14B', spec: 'Qwen/Qwen3-14B-GGUF:Qwen3-14B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 9.2, vision: false, fits: true, desc: 'Flagship 14B reasoning, coding & chat model for 12–16 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '14B'] },
+      { id: 'Qwen/Qwen3-8B-GGUF', name: 'Qwen3 8B', spec: 'Qwen/Qwen3-8B-GGUF:Qwen3-8B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 5.2, vision: false, fits: true, desc: 'Fast 8B hybrid thinking & general assistant for 8 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '8B'] },
+      { id: 'ggml-org/gemma-3-12b-it-GGUF', name: 'Gemma 3 12B Vision', spec: 'ggml-org/gemma-3-12b-it-GGUF:gemma-3-12b-it-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 8.1, vision: true, fits: true, desc: 'Multimodal vision + text assistant with 128K context.', tags: ['Vision', '12B', 'Q4_K_M'] },
+      { id: 'Qwen/Qwen3-4B-GGUF', name: 'Qwen3 4B', spec: 'Qwen/Qwen3-4B-GGUF:Qwen3-4B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 2.9, vision: false, fits: true, desc: 'Compact high-speed 4B reasoning & coding assistant.', tags: ['Fast', 'Q4_K_M', '4B'] },
+    ].filter(x => x.est_gb <= budgetGb);
+    const pcImgs = [
+      { id: 'flux1-dev-fp8', name: 'FLUX.1 Dev (FP8)', source: 'hf:Comfy-Org/flux1-dev:flux1-dev-fp8.safetensors', family: 'flux', target_type: 'checkpoint', category: 'image', est_gb: 11.9, fits: true, desc: 'State-of-the-art prompt adherence & photorealism for 12–16 GB+ VRAM.', tags: ['FLUX', '~11.9 GB'] },
+      { id: 'sdxl-base', name: 'SDXL 1.0 Base (FP16)', source: 'hf:stabilityai/stable-diffusion-xl-base-1.0:sd_xl_base_1.0.safetensors', family: 'sdxl', target_type: 'checkpoint', category: 'image', est_gb: 6.9, fits: true, desc: 'Versatile 1024px SDXL checkpoint with broad LoRA support.', tags: ['SDXL', '~6.9 GB'] },
+      { id: 'sd15', name: 'Stable Diffusion 1.5 (FP16)', source: 'hf:Comfy-Org/stable-diffusion-v1-5-archive:v1-5-pruned-emaonly-fp16.safetensors', family: 'sd15', target_type: 'checkpoint', category: 'image', est_gb: 2.1, fits: true, desc: 'Lightweight fast image checkpoint (~2.1 GB).', tags: ['SD 1.5', '~2.1 GB'] },
+    ].filter(x => x.est_gb <= budgetGb);
+    const pcMusic = [
+      { id: 'acestep-15', name: 'ACE-Step 1.5 All-in-One', source: 'hf:Comfy-Org/ACE-Step_ComfyUI_repackaged:ace_step_v1_3.5b.safetensors', family: 'acestep', target_type: 'checkpoint', category: 'music', est_gb: 7.2, fits: true, desc: 'Full-song vocals & instrumentals in seconds on PC GPU.', tags: ['Music', '~7.2 GB'] },
+    ].filter(x => x.est_gb <= budgetGb);
+    const pcVideo = [
+      { id: 'ltxv-2b', name: 'LTX-Video 2B', source: 'hf:Lightricks/LTX-Video:ltx-video-2b-v0.9.5.safetensors', family: 'ltxv', target_type: 'checkpoint', category: 'video', est_gb: 5.8, fits: true, desc: 'Fast text-to-video & image-to-video generation via ComfyUI.', tags: ['Video', '~5.8 GB'] },
+    ].filter(x => x.est_gb <= budgetGb);
+    return {
+      ok: true,
+      live_hf: false,
+      hardware: {
+        gpu_name: gpuName,
+        vram_gb: hasGpu ? totalGb : 0,
+        vram_total_gb: hasGpu ? totalGb : 0,
+        vram_avail_gb: hasGpu ? availGb : 0,
+        ram_total_gb: ramTotalGb,
+        ram_avail_gb: ramAvailGb,
+        budget_gb: budgetGb,
+        model_loaded: !!(state.ps && state.ps.running),
+        mode: hasGpu ? 'gpu' : 'cpu',
+      },
+      llm: pcLlms,
+      image: pcImgs,
+      music: pcMusic,
+      video: pcVideo,
+    };
+  }
+
   async function loadRecommendations(forceRefresh = false) {
     syncObTargetButtons();
     obCheckingVram = true;
     obRecsData = null;
+    const isApk = isAndroidNative();
 
     // PHASE 1: Clear grids & explicitly show Available VRAM / Memory check in progress BEFORE recommending
-    const checkingMsg = obRecTarget === 'phone'
+    const checkingMsg = (isApk && obRecTarget === 'phone')
       ? 'Step 1: Checking currently available free phone memory before recommending…'
       : 'Step 1: Checking currently available free GPU VRAM before recommending…';
     if ($('ob-hw-summary')) $('ob-hw-summary').textContent = checkingMsg;
@@ -8479,24 +8704,28 @@
     });
 
     try {
-      if (obRecTarget === 'phone') {
+      if (isApk && obRecTarget === 'phone') {
         obRecsData = await requestNativePhoneRecommendations(forceRefresh);
       } else if (isPcAvailable()) {
         obRecsData = await api(`/api/recommendations${forceRefresh ? '?refresh=1' : ''}`);
-      } else {
+      } else if (isApk) {
         obRecTarget = 'phone';
         syncObTargetButtons();
         obRecsData = await requestNativePhoneRecommendations(forceRefresh);
+      } else {
+        obRecsData = await buildPcFallbackRecommendations();
       }
     } catch (_) {
-      obRecsData = await buildOfflinePhonePreviewRecs();
+      obRecsData = isApk && obRecTarget === 'phone'
+        ? await buildOfflinePhonePreviewRecs()
+        : await buildPcFallbackRecommendations();
     } finally {
       obCheckingVram = false;
     }
 
     // PHASE 2: Display measured Available vs Total VRAM/RAM, then render strictly fitting recommendations
     const hw = obRecsData?.hardware || {};
-    const isPhoneMode = obRecTarget === 'phone' || hw.mode === 'phone';
+    const isPhoneMode = isApk && (obRecTarget === 'phone' || hw.mode === 'phone');
     const totalMem = Number(hw.vram_total_gb || hw.vram_gb || hw.ram_total_gb || hw.ram_gb || 0);
     const availMem = Number((hw.vram_avail_gb !== undefined ? hw.vram_avail_gb : hw.ram_avail_gb) ?? totalMem);
     const budget = Number(hw.budget_gb ?? 0);
@@ -8800,7 +9029,7 @@
   applyPcVisibility();
   syncCloudConfigInputs();
   initPcTransferSdFormat();
-  refreshPhoneModels();
+  if (isAndroidNative()) refreshPhoneModels();
   applyComputeTargetUi();
 
   if (isPcAvailable()) {

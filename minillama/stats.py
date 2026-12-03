@@ -1,4 +1,4 @@
-"""Per-model speed stats (Dev 2): peak and last generation / prompt tokens per second.
+"""Per-model speed stats : peak and last generation / prompt tokens per second.
 
 Saved in <data>/stats.json so peaks survive restarts. Feed it the llama.cpp
 `timings` block (also what ik_llama.cpp and KoboldCpp's OpenAI API return) after

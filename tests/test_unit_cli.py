@@ -133,7 +133,7 @@ class UnloadStopTests(IsolatedTestCase):
         out = r.out
         self.assertIn("hf.co-Abiray-Inkling-2-Mini-Uncensored-GGUF-Q8_0", out)
         self.assertRegex(out, r"[Cc]tx|[Cc]ontext", msg="status should show context")
-        self.assertRegex(out, r"GPU|VRAM|MiB|5070|A4000", msg="status should show VRAM per GPU")
+        self.assertRegex(out, r"GPU|VRAM|MiB|4080|3090", msg="status should show VRAM per GPU")
 
 
 class KillTests(IsolatedTestCase):
@@ -206,7 +206,7 @@ class KillTests(IsolatedTestCase):
                         targeted.append(pid)
                 return mock.Mock(returncode=0, stdout="", stderr="")
             if "nvidia-smi" in text.lower():
-                return mock.Mock(returncode=0, stdout="0, RTX 5070 Ti, 0, 16303, 16303\n", stderr="")
+                return mock.Mock(returncode=0, stdout="0, RTX 4080, 0, 16303, 16303\n", stderr="")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         patches.append(mock.patch("subprocess.run", fake_run))

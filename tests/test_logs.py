@@ -1,4 +1,4 @@
-"""Tests for minillama.logs (Dev 2)."""
+"""Tests for minillama.logs."""
 
 from __future__ import annotations
 

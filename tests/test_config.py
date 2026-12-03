@@ -1,4 +1,4 @@
-"""Tests for minillama.config (Dev 2). Fixtures live in this file."""
+"""Tests for minillama.config. Fixtures live in this file."""
 
 from __future__ import annotations
 

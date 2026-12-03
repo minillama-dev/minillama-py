@@ -406,7 +406,7 @@ class LaunchRecorder:
             args_list = list(args) if not isinstance(args, (str, bytes)) else [args]
             joined = " ".join(str(x) for x in args_list)
             if "nvidia-smi" in joined:
-                stdout = "0, RTX 5070 Ti, 512, 16303, 15791\n1, RTX A4000, 256, 16376, 16120\n"
+                stdout = "0, RTX 4080, 512, 16303, 15791\n1, RTX 3090, 256, 16376, 16120\n"
                 return subprocess.CompletedProcess(args_list, 0, stdout=stdout, stderr="")
             if args_list and str(args_list[0]).endswith("--help") or "--help" in args_list:
                 return subprocess.CompletedProcess(args_list, 0, stdout="--model-draft\n--draft-max\n--draft-min\n", stderr="")
@@ -507,7 +507,7 @@ class IsolatedTestCase(unittest.TestCase):
         self.recorder = LaunchRecorder().start()
         self._engine_patch = None
         try:
-            from minillama import engine  # optional; Dev 2 owns this module
+            from minillama import engine  # optional module
         except Exception:
             engine = None  # type: ignore
         if engine is not None and hasattr(engine, "server_exe"):

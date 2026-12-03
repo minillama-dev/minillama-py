@@ -1,4 +1,4 @@
-"""Dev 3: model metadata cache is keyed by file name + size only.
+"""model metadata cache is keyed by file name + size only.
 
 A changed mtime or a code/schema change must not re-read a cached GGUF.
 A newly added or resized file is scanned on its own. `minillama cache rebuild`

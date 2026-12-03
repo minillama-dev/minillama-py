@@ -51,12 +51,46 @@ def os_name() -> str:
 
 def arch() -> str:
     """'x64' or 'arm64' (llama.cpp's asset naming)."""
-    m = platform.machine().lower()
+    raw = os.environ.get("PROCESSOR_ARCHITECTURE") if os.name == "nt" else ""
+    if not raw:
+        try:
+            raw = platform.machine()
+        except Exception:  # noqa: BLE001
+            raw = "x64"
+    m = raw.lower()
     if m in ("x86_64", "amd64", "x64"):
         return "x64"
     if m in ("arm64", "aarch64", "armv8", "armv8l"):
         return "arm64"
     return m
+
+
+def _win32_mem_mb() -> tuple[int, int]:
+    if os.name != "nt":
+        return 0, 0
+    try:
+        import ctypes
+
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        stat = MEMORYSTATUSEX()
+        stat.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+            return int(stat.ullTotalPhys // 2**20), int(stat.ullAvailPhys // 2**20)
+    except Exception:  # noqa: BLE001
+        pass
+    return 0, 0
 
 
 def ram_mb() -> int:
@@ -65,12 +99,29 @@ def ram_mb() -> int:
         return int(psutil.virtual_memory().total // 2**20)
     except Exception:  # noqa: BLE001
         pass
+    if os.name == "nt":
+        tot, _ = _win32_mem_mb()
+        if tot > 0:
+            return tot
     if hasattr(os, "sysconf"):
         try:
             return int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**20)
         except (ValueError, OSError):
             pass
     return 0
+
+
+def ram_avail_mb() -> int:
+    try:
+        import psutil
+        return int(psutil.virtual_memory().available // 2**20)
+    except Exception:  # noqa: BLE001
+        pass
+    if os.name == "nt":
+        _, avail = _win32_mem_mb()
+        if avail > 0:
+            return avail
+    return ram_mb()
 
 
 def system() -> dict[str, Any]:
@@ -81,10 +132,18 @@ def system() -> dict[str, Any]:
         physical = psutil.cpu_count(logical=False) or logical
     except Exception:  # noqa: BLE001
         pass
+    cpu_name = os.environ.get("PROCESSOR_IDENTIFIER") or ""
+    if not cpu_name and os.name != "nt":
+        try:
+            cpu_name = platform.processor() or ""
+        except Exception:  # noqa: BLE001
+            cpu_name = ""
+    if not cpu_name:
+        cpu_name = arch()
     return {"os": os_name(), "arch": arch(), "cpu_count": logical,
-            "physical_cores": physical, "ram_mb": ram_mb(),
-            "cpu_name": platform.processor() or platform.machine(),
-            "python": platform.python_version()}
+            "physical_cores": physical, "ram_mb": ram_mb(), "ram_avail_mb": ram_avail_mb(),
+            "cpu_name": cpu_name,
+            "python": sys.version.split()[0]}
 
 
 def _gpu(**kw) -> dict[str, Any]:

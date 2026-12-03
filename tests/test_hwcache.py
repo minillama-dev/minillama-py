@@ -1,4 +1,4 @@
-"""Dev 2: hw.detect_gpus short cache."""
+"""hw.detect_gpus short cache."""
 from minillama import hw
 
 

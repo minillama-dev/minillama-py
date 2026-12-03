@@ -1,4 +1,4 @@
-"""Dev 2: stats.py (peak tokens/s per model)."""
+"""stats.py (peak tokens/s per model)."""
 import json
 
 import pytest

@@ -1,4 +1,4 @@
-"""Dev 3: phone link / LAN auth and unload-first (no real network, no firewall changes)."""
+"""phone link / LAN auth and unload-first (no real network, no firewall changes)."""
 from __future__ import annotations
 
 import email

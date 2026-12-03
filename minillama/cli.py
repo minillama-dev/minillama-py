@@ -965,7 +965,7 @@ def cmd_engine_tune(a) -> int:
         info = models.resolve(name)
     except KeyError as e:
         raise SystemExit(f"error: {e.args[0]}")
-    # Direct eng.tune() only if Dev 2 exposes it; otherwise a yes is "tune on next start".
+    # Direct eng.tune() only if the engine exposes it; otherwise a yes is "tune on next start".
     eng = None
     try:
         chosen = getattr(engines, "chosen", None)

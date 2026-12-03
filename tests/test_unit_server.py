@@ -14,7 +14,7 @@ Assumptions
 - keep_alive 0 / "0" / "0s" / "0m" on an Ollama or OpenAI request unloads the
   model (Manager.unload) but leaves the proxy up.
 - Config keys the server reads: port, internal_port, cache_type, fa, webui.
-  (Dev 2's config.py currently uses kv_cache_type / flash_attention — see report.)
+  (config.py uses kv_cache_type / flash_attention.)
 - No real GPUs: llama-server is a fake HTTP process; nvidia-smi is mocked.
 """
 from __future__ import annotations

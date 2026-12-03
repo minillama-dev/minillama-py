@@ -230,7 +230,15 @@ def telemetry(port: int | None = None) -> dict[str, Any]:
                     ram_total_mb=int(vm.total // 2**20),
                     ram_used_mb=int(vm.used // 2**20), ram_percent=float(vm.percent))
     except Exception:  # noqa: BLE001
-        pass
+        tot_mb = int(system.get("ram_mb") or 0)
+        av_mb = int(system.get("ram_avail_mb") or 0)
+        if tot_mb > 0 and 0 <= av_mb <= tot_mb:
+            used_mb = max(0, tot_mb - av_mb)
+            host.update(
+                ram_total_mb=tot_mb,
+                ram_used_mb=used_mb,
+                ram_percent=round((used_mb / tot_mb) * 100.0, 1),
+            )
 
     llama: dict[str, Any] = {}
     if port:

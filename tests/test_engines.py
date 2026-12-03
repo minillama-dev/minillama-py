@@ -1,4 +1,4 @@
-"""Dev 2: engines.py (other engines, online support cache, multi-GPU)."""
+"""engines.py (other engines, online support cache, multi-GPU)."""
 import json
 import types
 from pathlib import Path
@@ -16,8 +16,8 @@ def eng(tmp_path, monkeypatch):
     monkeypatch.setattr(comfy, "running", lambda: False)
     monkeypatch.setattr(engines.shutil, "which", lambda n: None)
     monkeypatch.setattr(hw, "detect_gpus", lambda: [
-        {"index": 0, "vendor": "nvidia", "name": "RTX 5070 Ti", "vram_mb": 16303, "pcie_width": 16},
-        {"index": 1, "vendor": "nvidia", "name": "RTX A4000", "vram_mb": 16376, "pcie_width": 1}])
+        {"index": 0, "vendor": "nvidia", "name": "RTX 4080", "vram_mb": 16303, "pcie_width": 16},
+        {"index": 1, "vendor": "nvidia", "name": "RTX 3090", "vram_mb": 16376, "pcie_width": 1}])
     monkeypatch.setattr(hw, "link_score", lambda g: g.get("pcie_width", 16))
     monkeypatch.setattr(hw, "best_backend", lambda gpus=None: "cuda")
     yield engines

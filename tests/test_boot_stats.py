@@ -1,4 +1,4 @@
-"""Dev 3: boot progress, notifications, toasts/boot_splash config and the
+"""boot progress, notifications, toasts/boot_splash config and the
 /minillama/boot, /minillama/stats and /minillama/notices endpoints."""
 import pytest
 

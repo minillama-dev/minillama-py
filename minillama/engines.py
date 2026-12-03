@@ -315,14 +315,36 @@ class Strata(Engine):
         cmd += _tune_flags(info, cfg)
         return cmd
 
+    def installed_version(self) -> Optional[str]:
+        if not self.installed():
+            return None
+        cached = super().installed_version()
+        if cached:
+            return cached
+        v = self.version()
+        return f"v{v}" if (v and not v.startswith("v")) else v
+
     def version(self) -> Optional[str]:
         """Version Strata itself reports (also catches updates run outside
         MiniLlama). Cached until the install folder changes."""
         exe = self.exe()
         if not exe:
             return None
+        cur_dir = exe.parent.parent
+        for vf in (cur_dir / "VERSION", cur_dir / "package.json"):
+            if vf.is_file():
+                try:
+                    txt = vf.read_text(encoding="utf-8", errors="replace").strip()
+                    if vf.name == "package.json":
+                        ver_val = str(json.loads(txt).get("version") or "").strip()
+                        if ver_val:
+                            return ver_val
+                    elif txt:
+                        return txt.lstrip("v")
+                except Exception:  # noqa: BLE001
+                    pass
         try:
-            key = (str(exe), exe.parent.parent.stat().st_mtime)
+            key = (str(exe), cur_dir.stat().st_mtime)
         except OSError:
             key = (str(exe), 0)
         if self._ver_cache and self._ver_cache[0] == key:

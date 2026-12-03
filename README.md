@@ -6,7 +6,7 @@ Private, local-first AI workspace for running GGUF language & vision models (`ll
 
 ## Features
 
-- **Modern Dark Chat Workspace**: Sleek obsidian & emerald-sapphire web dashboard inspired by ChatGPT and Gemini — collapsible sidebar with instant search and floating `More` menu, centered pill composer with `+` tools popover, streaming responses, stop controls, and responsive phone layout with zero ads or subscription prompts.
+- **Modern Dark Chat Workspace**: Sleek obsidian & emerald-sapphire web dashboard with a clean minimal studio layout — collapsible sidebar with instant search and floating `More` menu, centered pill composer with `+` tools popover, streaming responses, stop controls, and responsive phone layout with zero ads or subscription prompts.
 - **First-Start Setup Questionnaire & Live Available-VRAM Model Recommender**:
   - Measures **real-time available (free) VRAM** on your GPU (or available RAM on Android) *before* making any suggestions.
   - Fetches live trending **Hugging Face** models across **LLMs (GGUF)**, **Images**, **Video**, and **Music** that actually fit your current hardware budget.

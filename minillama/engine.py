@@ -52,6 +52,7 @@ GITHUB_HEADERS = {
 }
 
 _TAG_RE = re.compile(r"^b(\d+)$", re.I)
+_DIR_TAG_RE = re.compile(r"^b(\d+)(?:-[a-z0-9._-]+)?$", re.I)
 _CUDA_VER_RE = re.compile(r"cuda-([0-9]+(?:\.[0-9]+)*)", re.I)
 _ASSET_RE = re.compile(
     r"^llama-b\d+-bin-(?P<os>win|ubuntu|macos)-(?:(?P<var>[a-z0-9.\-]+?)-)?"
@@ -247,26 +248,70 @@ def _build_dir(tag: str) -> Path:
     return config.engine_dir() / tag
 
 
+def _parse_dir_build_tag(dirname: str) -> tuple[int, str] | None:
+    m = _DIR_TAG_RE.match((dirname or "").strip())
+    if not m:
+        return None
+    num = int(m.group(1))
+    return num, f"b{num}"
+
+
+def _engine_search_roots() -> list[Path]:
+    roots = [config.engine_dir(), config.data_dir() / "engines" / "llama.cpp"]
+    seen: set[str] = set()
+    out: list[Path] = []
+    for r in roots:
+        key = str(r).lower() if os.name == "nt" else str(r)
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+def _find_existing_server(tag: str) -> Path | None:
+    exe = _server_exe(_build_dir(tag))
+    if exe is not None:
+        return exe
+    want_num = _build_num(tag)
+    if want_num < 0:
+        return None
+    for root in _engine_search_roots():
+        if not root.is_dir():
+            continue
+        for entry in sorted(root.iterdir()):
+            if not entry.is_dir():
+                continue
+            parsed = _parse_dir_build_tag(entry.name)
+            if parsed and parsed[0] == want_num:
+                cand = _server_exe(entry)
+                if cand is not None:
+                    return cand
+    return None
+
+
 def installed_versions() -> list[str]:
     """Return installed build tags (e.g. 'b12633'), newest first.
 
     A directory counts as installed only if it contains llama-server.
+    Scans both <data>/engine/bNNNN and <data>/engines/llama.cpp/bNNNN[-backend].
     """
-    root = config.engine_dir()
-    if not root.is_dir():
-        return []
-    found: list[tuple[int, str]] = []
-    for entry in root.iterdir():
-        if not entry.is_dir():
+    found: dict[int, str] = {}
+    for root in _engine_search_roots():
+        if not root.is_dir():
             continue
-        tag = entry.name
-        if _build_num(tag) < 0:
-            continue
-        if _server_exe(entry) is None:
-            continue
-        found.append((_build_num(tag), tag))
-    found.sort(key=lambda item: item[0], reverse=True)
-    return [tag for _num, tag in found]
+        for entry in root.iterdir():
+            if not entry.is_dir():
+                continue
+            parsed = _parse_dir_build_tag(entry.name)
+            if parsed is None:
+                continue
+            num, norm_tag = parsed
+            if num in found:
+                continue
+            if _server_exe(entry) is None:
+                continue
+            found[num] = norm_tag
+    return [found[num] for num in sorted(found.keys(), reverse=True)]
 
 
 def prune_versions(keep: int = 2) -> dict[str, list[str]]:
@@ -312,7 +357,7 @@ def server_exe() -> Path:
         raise FileNotFoundError(
             f"no llama.cpp build installed in {config.engine_dir()}"
         )
-    exe = _server_exe(_build_dir(tag))
+    exe = _find_existing_server(tag)
     if exe is None:
         raise FileNotFoundError(
             f"{SERVER_NAME} missing in {config.engine_dir() / tag}"
@@ -502,7 +547,7 @@ def install(tag: str | None = None, progress=None, **kwargs) -> Path:
     """
     if tag:
         tag = _normalize_tag(tag)
-        existing = _server_exe(_build_dir(tag))
+        existing = _find_existing_server(tag)
         if existing is not None:
             allowed = installed_versions()[:2]
             if tag not in allowed:
@@ -516,7 +561,7 @@ def install(tag: str | None = None, progress=None, **kwargs) -> Path:
             raise EngineError(f"{tag} has no build for {os_name}-{arch} ({backend})")
     else:
         tag, release, asset = _latest()
-        existing = _server_exe(_build_dir(tag))
+        existing = _find_existing_server(tag)
         if existing is not None:
             prune_versions(keep=2)
             return existing
