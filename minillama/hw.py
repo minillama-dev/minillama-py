@@ -344,9 +344,42 @@ def list_devices(exe) -> list[dict[str, Any]]:
             for m in _DEV_RE.finditer(out)]
 
 
-def summary() -> dict[str, Any]:
-    gpus = detect_gpus()
-    return {**system(), "gpus": gpus, "backend": best_backend(gpus), "cuda_max": cuda_max_version()}
+def summarize_gpus(gpus: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Aggregate single- and multi-GPU VRAM totals and compute-capable GPU count."""
+    gpus = detect_gpus() if gpus is None else list(gpus)
+    discrete = [g for g in gpus if int(g.get("vram_mb") or 0) >= 1024]
+    compute = discrete if discrete else [g for g in gpus if int(g.get("vram_mb") or 0) > 0]
+    total_mb = sum(int(g.get("vram_mb") or 0) for g in compute)
+    avail_mb = sum(
+        int(g["free_mb"]) if g.get("free_mb") is not None else int(g.get("vram_mb") or 0)
+        for g in compute
+    )
+    used_mb = sum(
+        max(0, int(g.get("vram_mb") or 0) - (int(g["free_mb"]) if g.get("free_mb") is not None else int(g.get("vram_mb") or 0)))
+        for g in compute
+    )
+    return {
+        "gpu_count": len(compute),
+        "multi_gpu": len(compute) > 1,
+        "vram_total_mb": total_mb,
+        "vram_free_mb": avail_mb,
+        "vram_used_mb": used_mb,
+    }
+
+
+def summary(fresh: bool = False) -> dict[str, Any]:
+    gpus = detect_gpus(fresh=fresh)
+    sys_info = system()
+    gpu_sum = summarize_gpus(gpus)
+    return {
+        **sys_info,
+        "ram_total_mb": sys_info.get("ram_mb", 0),
+        "gpus": gpus,
+        **gpu_sum,
+        "backend": best_backend(gpus),
+        "recommended_backend": best_backend(gpus),
+        "cuda_max": cuda_max_version(),
+    }
 
 
 if __name__ == "__main__":  # python -m minillama.hw

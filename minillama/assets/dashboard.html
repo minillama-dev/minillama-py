@@ -2381,10 +2381,43 @@
         <div class="page-head">
           <div>
             <h1>Engine manager</h1>
-            <p>Manage verified llama.cpp builds with a clean two-version rollback window.</p>
+            <p>Manage MiniLlama app updates and verified inference engines.</p>
           </div>
           <button class="btn primary" id="update-engine" type="button">Check &amp; install update</button>
         </div>
+
+        <article class="card" id="app-updater-card" data-pc-only="1" style="margin-bottom:16px">
+          <div class="card-head">
+            <div>
+              <div class="card-title">MiniLlama App Updates</div>
+              <div class="card-kicker">Updates strictly over official GitHub Releases · Beta releases (title contains &quot;beta&quot;) are opt-in only</div>
+            </div>
+            <div class="actions-row">
+              <span class="tag green" id="app-update-ver-tag">v0.2.1 · Stable</span>
+              <select id="app-auto-update-mode" title="App auto-update mode" style="padding:6px 10px;border-radius:9px;width:auto;font-size:12px">
+                <option value="check">Check on start</option>
+                <option value="auto">Auto-install</option>
+                <option value="off">Off</option>
+              </select>
+              <button class="btn sm" id="app-update-check-btn" type="button">Check Releases</button>
+              <button class="btn sm primary" id="app-update-install-btn" type="button" style="display:none">Install Update</button>
+            </div>
+          </div>
+          <div class="card-body form-stack">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+              <label class="switch-row" style="font-size:12.5px">
+                <input type="checkbox" id="app-update-beta-toggle">
+                Include Beta releases (opt-in only — off by default)
+              </label>
+              <a id="app-update-release-link" href="https://github.com/minillama-dev/minillama-cpp/releases" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent);text-decoration:none">View GitHub Releases ↗</a>
+            </div>
+            <div class="job-progress" id="app-update-progress" style="margin-top:0">
+              <div class="bar-label"><span id="app-update-prog-text">Checking…</span><strong id="app-update-prog-pct">0%</strong></div>
+              <div class="bar"><span id="app-update-prog-bar"></span></div>
+            </div>
+            <p class="notice" id="app-update-message">Checks official GitHub Releases and verifies SHA-256 checksums before updating.</p>
+          </div>
+        </article>
 
         <article class="card" style="margin-bottom:16px">
           <div class="card-head">
@@ -3377,7 +3410,7 @@
       if (pcOk) refreshPullStatus();
       if (isAndroidNative()) refreshPhoneModels();
     }
-    if (name === 'engine' && pcOk) { refreshAllEngines(); refreshModules(); }
+    if (name === 'engine' && pcOk) { refreshAppUpdate(false); refreshAllEngines(); refreshModules(); }
     if (name === 'phone') {
       applyPcVisibility();
       if (pcOk) {
@@ -4872,11 +4905,34 @@
     if (!gpus?.length) {
       const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No active GPU telemetry right now.'; wrap.append(e); return;
     }
+    const discrete = gpus.filter(g => Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0) >= 1024);
+    const activeGpus = discrete.length ? discrete : gpus;
+    if (activeGpus.length > 1) {
+      let totMb = 0, usedMb = 0, freeMb = 0;
+      activeGpus.forEach(g => {
+        const t = Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0);
+        const f = g.free_mb != null ? Number(g.free_mb) : (g.vram_free_mb != null ? Number(g.vram_free_mb) : Math.max(0, t - Number(g.used_mb ?? g.vram_used_mb ?? 0)));
+        const u = g.used_mb != null ? Number(g.used_mb) : Math.max(0, t - f);
+        totMb += t; usedMb += u; freeMb += f;
+      });
+      const sum = document.createElement('div');
+      sum.className = 'gpu-item';
+      sum.style.cssText = 'border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--surface-2)';
+      const top = document.createElement('div'); top.className = 'gpu-top';
+      const nm = document.createElement('strong'); nm.textContent = `${activeGpus.length} GPUs Combined · Multi-GPU Split Ready`;
+      const val = document.createElement('span'); val.textContent = `${(usedMb / 1024).toFixed(1)} / ${(totMb / 1024).toFixed(1)} GB (${(freeMb / 1024).toFixed(1)} GB free)`;
+      top.append(nm, val);
+      const bar = document.createElement('div'); bar.className = 'bar';
+      const sp = document.createElement('span'); sp.style.width = `${totMb ? Math.min(100, usedMb / totMb * 100) : 0}%`;
+      bar.append(sp);
+      sum.append(top, bar);
+      wrap.append(sum);
+    }
     gpus.forEach(g => {
       const item = document.createElement('div'); item.className = 'gpu-item';
       const top = document.createElement('div'); top.className = 'gpu-top';
       const nm = document.createElement('strong'); nm.textContent = `${g.index != null ? `GPU ${g.index} · ` : ''}${g.name}`;
-      const used = Number(g.used_mb || 0), total = Number(g.total_mb || 0);
+      const used = Number(g.used_mb ?? g.vram_used_mb ?? 0), total = Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0);
       const val = document.createElement('span'); val.textContent = `${(used / 1024).toFixed(1)} / ${(total / 1024).toFixed(1)} GB`;
       top.append(nm, val);
       const bar = document.createElement('div'); bar.className = 'bar';
@@ -8611,9 +8667,12 @@
     let gpuName = 'Local PC GPU';
     let totalGb = 16.0;
     let availGb = 12.0;
+    let singleTotalGb = 16.0;
+    let singleAvailGb = 12.0;
     let ramTotalGb = 32.0;
     let ramAvailGb = 24.0;
     let hasGpu = false;
+    let gpuCount = 0;
     const gpusFromPs = Array.isArray(state.ps?.gpus) ? state.ps.gpus : [];
     let gpus = gpusFromPs;
     if (!gpus.length) {
@@ -8624,51 +8683,92 @@
         if (hwInfo.ram_avail_mb) ramAvailGb = Math.round((Number(hwInfo.ram_avail_mb) / 1024) * 10) / 10;
       } catch (_) {}
     }
-    if (gpus.length) {
+    const discrete = gpus.filter(g => Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0) >= 1024);
+    const computeGpus = discrete.length ? discrete : gpus.filter(g => Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0) > 0);
+    if (computeGpus.length) {
       hasGpu = true;
-      const best = [...gpus].sort((a, b) => Number(b.free_mb ?? b.vram_free_mb ?? b.total_mb ?? b.vram_total_mb ?? 0) - Number(a.free_mb ?? a.vram_free_mb ?? a.total_mb ?? a.vram_total_mb ?? 0))[0];
-      const totMb = Number(best.total_mb ?? best.vram_total_mb ?? best.vram_mb ?? 0);
-      const frMb = Number(best.free_mb ?? best.vram_free_mb ?? (totMb - Number(best.used_mb ?? best.vram_used_mb ?? 0)));
-      gpuName = best.name || 'Local PC GPU';
-      if (gpus.length > 1) gpuName += ` (+${gpus.length - 1} GPU)`;
-      totalGb = Math.max(1.0, Math.round((totMb / 1024) * 10) / 10);
-      availGb = Math.max(0.5, Math.round(((frMb > 0 ? frMb : totMb) / 1024) * 10) / 10);
+      gpuCount = computeGpus.length;
+      let sumTotMb = 0, sumAvailMb = 0, maxTotMb = 0, maxAvailMb = 0;
+      computeGpus.forEach(g => {
+        const totMb = Number(g.total_mb ?? g.vram_total_mb ?? g.vram_mb ?? 0);
+        const frRaw = g.free_mb ?? g.vram_free_mb;
+        const avMb = frRaw != null ? Number(frRaw) : Math.max(0, totMb - Number(g.used_mb ?? g.vram_used_mb ?? 0));
+        sumTotMb += totMb;
+        sumAvailMb += (avMb > 0 ? avMb : totMb);
+        if (avMb > maxAvailMb || (avMb === maxAvailMb && totMb > maxTotMb)) {
+          maxAvailMb = avMb > 0 ? avMb : totMb;
+          maxTotMb = totMb;
+        }
+      });
+      const names = computeGpus.map(g => g.name || 'Local PC GPU');
+      const uniqueNames = [...new Set(names)];
+      if (gpuCount === 1) gpuName = names[0];
+      else if (uniqueNames.length === 1) gpuName = `${gpuCount}x ${uniqueNames[0]}`;
+      else if (uniqueNames.length === 2) gpuName = `${uniqueNames[0]} + ${uniqueNames[1]}`;
+      else gpuName = `${names[0]} (+${gpuCount - 1} GPUs)`;
+      totalGb = Math.max(1.0, Math.round((sumTotMb / 1024) * 10) / 10);
+      availGb = Math.max(0.5, Math.round((sumAvailMb / 1024) * 10) / 10);
+      singleTotalGb = Math.max(1.0, Math.round((maxTotMb / 1024) * 10) / 10);
+      singleAvailGb = Math.max(0.5, Math.round((maxAvailMb / 1024) * 10) / 10);
     } else {
       gpuName = 'Local PC System RAM';
       totalGb = ramTotalGb;
       availGb = ramAvailGb;
+      singleTotalGb = ramTotalGb;
+      singleAvailGb = ramAvailGb;
     }
-    const budgetGb = Math.max(1.0, Math.round((availGb - 0.5) * 10) / 10);
+    const multiGpu = gpuCount > 1;
+    const llmBudgetGb = hasGpu
+      ? Math.max(1.0, Math.round((availGb - 0.5 * gpuCount) * 10) / 10)
+      : Math.max(1.0, Math.round((availGb - 1.0) * 10) / 10);
+    const mediaBudgetGb = hasGpu
+      ? Math.max(1.0, Math.round((singleAvailGb - 0.5) * 10) / 10)
+      : llmBudgetGb;
+    const singleCap = Math.max(0, singleAvailGb - 0.5);
     const pcLlms = [
-      { id: 'Qwen/Qwen3-14B-GGUF', name: 'Qwen3 14B', spec: 'Qwen/Qwen3-14B-GGUF:Qwen3-14B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 9.2, vision: false, fits: true, desc: 'Flagship 14B reasoning, coding & chat model for 12–16 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '14B'] },
-      { id: 'Qwen/Qwen3-8B-GGUF', name: 'Qwen3 8B', spec: 'Qwen/Qwen3-8B-GGUF:Qwen3-8B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 5.2, vision: false, fits: true, desc: 'Fast 8B hybrid thinking & general assistant for 8 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '8B'] },
+      { id: 'bartowski/Llama-3.3-70B-Instruct-GGUF', name: 'Llama 3.3 70B Instruct', spec: 'bartowski/Llama-3.3-70B-Instruct-GGUF:Q4_K_M', quant: 'Q4_K_M', est_gb: 43.5, vision: false, fits: true, desc: 'Frontier-class 70B assistant spanning high-VRAM multi-GPU rigs.', tags: ['Multi-GPU', 'Q4_K_M', '70B'] },
+      { id: 'Qwen/Qwen3-32B-GGUF', name: 'Qwen3 32B', spec: 'Qwen/Qwen3-32B-GGUF:Q4_K_M', quant: 'Q4_K_M', est_gb: 20.4, vision: false, fits: true, desc: 'Flagship 32B coding, architecture & deep reasoning powerhouse.', tags: ['Flagship', 'Q4_K_M', '32B'] },
+      { id: 'ggml-org/gemma-3-27b-it-GGUF', name: 'Gemma 3 27B Vision', spec: 'ggml-org/gemma-3-27b-it-GGUF:Q4_K_M', quant: 'Q4_K_M', est_gb: 17.2, vision: true, fits: true, desc: 'Flagship multimodal vision + text model for 18 GB+ free VRAM.', tags: ['Vision', 'Q4_K_M', '27B'] },
+      { id: 'bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF', name: 'Mistral Small 3.1 24B', spec: 'bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF:Q4_K_M', quant: 'Q4_K_M', est_gb: 15.2, vision: false, fits: true, desc: 'Fast 24B coding & tool-calling model for 16 GB+ single or multi-GPU.', tags: ['Coding', 'Q4_K_M', '24B'] },
+      { id: 'Qwen/Qwen3-14B-GGUF', name: 'Qwen3 14B', spec: 'Qwen/Qwen3-14B-GGUF:Qwen3-14B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 9.6, vision: false, fits: true, desc: 'Flagship 14B reasoning, coding & chat model for 12–16 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '14B'] },
+      { id: 'Qwen/Qwen3-8B-GGUF', name: 'Qwen3 8B', spec: 'Qwen/Qwen3-8B-GGUF:Qwen3-8B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 5.4, vision: false, fits: true, desc: 'Fast 8B hybrid thinking & general assistant for 8 GB+ PC GPUs.', tags: ['PC GPU', 'Q4_K_M', '8B'] },
       { id: 'ggml-org/gemma-3-12b-it-GGUF', name: 'Gemma 3 12B Vision', spec: 'ggml-org/gemma-3-12b-it-GGUF:gemma-3-12b-it-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 8.1, vision: true, fits: true, desc: 'Multimodal vision + text assistant with 128K context.', tags: ['Vision', '12B', 'Q4_K_M'] },
       { id: 'Qwen/Qwen3-4B-GGUF', name: 'Qwen3 4B', spec: 'Qwen/Qwen3-4B-GGUF:Qwen3-4B-Q4_K_M.gguf', quant: 'Q4_K_M', est_gb: 2.9, vision: false, fits: true, desc: 'Compact high-speed 4B reasoning & coding assistant.', tags: ['Fast', 'Q4_K_M', '4B'] },
-    ].filter(x => x.est_gb <= budgetGb);
+    ].filter(x => x.est_gb <= llmBudgetGb).map(x => {
+      const split = multiGpu && singleCap > 0 && x.est_gb > singleCap;
+      return { ...x, multi_gpu_split: split, tags: split ? ['Multi-GPU Split', ...x.tags].slice(0, 4) : x.tags };
+    });
     const pcImgs = [
       { id: 'flux1-dev-fp8', name: 'FLUX.1 Dev (FP8)', source: 'hf:Comfy-Org/flux1-dev:flux1-dev-fp8.safetensors', family: 'flux', target_type: 'checkpoint', category: 'image', est_gb: 11.9, fits: true, desc: 'State-of-the-art prompt adherence & photorealism for 12–16 GB+ VRAM.', tags: ['FLUX', '~11.9 GB'] },
       { id: 'sdxl-base', name: 'SDXL 1.0 Base (FP16)', source: 'hf:stabilityai/stable-diffusion-xl-base-1.0:sd_xl_base_1.0.safetensors', family: 'sdxl', target_type: 'checkpoint', category: 'image', est_gb: 6.9, fits: true, desc: 'Versatile 1024px SDXL checkpoint with broad LoRA support.', tags: ['SDXL', '~6.9 GB'] },
       { id: 'sd15', name: 'Stable Diffusion 1.5 (FP16)', source: 'hf:Comfy-Org/stable-diffusion-v1-5-archive:v1-5-pruned-emaonly-fp16.safetensors', family: 'sd15', target_type: 'checkpoint', category: 'image', est_gb: 2.1, fits: true, desc: 'Lightweight fast image checkpoint (~2.1 GB).', tags: ['SD 1.5', '~2.1 GB'] },
-    ].filter(x => x.est_gb <= budgetGb);
+    ].filter(x => x.est_gb <= mediaBudgetGb);
     const pcMusic = [
-      { id: 'acestep-15', name: 'ACE-Step 1.5 All-in-One', source: 'hf:Comfy-Org/ACE-Step_ComfyUI_repackaged:ace_step_v1_3.5b.safetensors', family: 'acestep', target_type: 'checkpoint', category: 'music', est_gb: 7.2, fits: true, desc: 'Full-song vocals & instrumentals in seconds on PC GPU.', tags: ['Music', '~7.2 GB'] },
-    ].filter(x => x.est_gb <= budgetGb);
+      { id: 'acestep-15', name: 'ACE-Step 1.5 All-in-One', source: 'hf:Comfy-Org/ACE-Step_ComfyUI_repackaged:ace_step_v1_3.5b.safetensors', family: 'acestep', target_type: 'checkpoint', category: 'music', est_gb: 3.8, fits: true, desc: 'Full-song vocals & instrumentals in seconds on PC GPU.', tags: ['Music', '~3.8 GB'] },
+    ].filter(x => x.est_gb <= mediaBudgetGb);
     const pcVideo = [
-      { id: 'ltxv-2b', name: 'LTX-Video 2B', source: 'hf:Lightricks/LTX-Video:ltx-video-2b-v0.9.5.safetensors', family: 'ltxv', target_type: 'checkpoint', category: 'video', est_gb: 5.8, fits: true, desc: 'Fast text-to-video & image-to-video generation via ComfyUI.', tags: ['Video', '~5.8 GB'] },
-    ].filter(x => x.est_gb <= budgetGb);
+      { id: 'ltxv-2b', name: 'LTX-Video 2B', source: 'hf:Lightricks/LTX-Video:ltx-video-2b-v0.9.5.safetensors', family: 'ltxv', target_type: 'checkpoint', category: 'video', est_gb: 4.4, fits: true, desc: 'Fast text-to-video & image-to-video generation via ComfyUI.', tags: ['Video', '~4.4 GB'] },
+    ].filter(x => x.est_gb <= mediaBudgetGb);
     return {
       ok: true,
       live_hf: false,
       hardware: {
         gpu_name: gpuName,
+        gpu_count: gpuCount,
+        multi_gpu: multiGpu,
         vram_gb: hasGpu ? totalGb : 0,
         vram_total_gb: hasGpu ? totalGb : 0,
         vram_avail_gb: hasGpu ? availGb : 0,
+        single_gpu_vram_total_gb: hasGpu ? singleTotalGb : 0,
+        single_gpu_vram_avail_gb: hasGpu ? singleAvailGb : 0,
+        helper_gpu_available: multiGpu,
         ram_total_gb: ramTotalGb,
         ram_avail_gb: ramAvailGb,
-        budget_gb: budgetGb,
+        budget_gb: llmBudgetGb,
+        llm_budget_gb: llmBudgetGb,
+        media_budget_gb: mediaBudgetGb,
         model_loaded: !!(state.ps && state.ps.running),
-        mode: hasGpu ? 'gpu' : 'cpu',
+        mode: multiGpu ? 'multi_gpu' : (hasGpu ? 'gpu' : 'ram'),
       },
       llm: pcLlms,
       image: pcImgs,
@@ -8728,7 +8828,10 @@
     const isPhoneMode = isApk && (obRecTarget === 'phone' || hw.mode === 'phone');
     const totalMem = Number(hw.vram_total_gb || hw.vram_gb || hw.ram_total_gb || hw.ram_gb || 0);
     const availMem = Number((hw.vram_avail_gb !== undefined ? hw.vram_avail_gb : hw.ram_avail_gb) ?? totalMem);
-    const budget = Number(hw.budget_gb ?? 0);
+    const budget = Number(hw.llm_budget_gb ?? hw.budget_gb ?? 0);
+    const mediaBudget = Number(hw.media_budget_gb ?? budget);
+    const isMultiGpu = !isPhoneMode && (!!hw.multi_gpu || Number(hw.gpu_count || 0) > 1);
+    const gpuCount = Number(hw.gpu_count || (isMultiGpu ? 2 : 1));
     const freeRatio = totalMem > 0 ? Math.max(6, Math.min(100, Math.round((availMem / totalMem) * 100))) : 60;
 
     if ($('ob-vram-bar')) $('ob-vram-bar').style.width = `${freeRatio}%`;
@@ -8736,6 +8839,8 @@
     let memText = '';
     if (isPhoneMode) {
       memText = `✓ Checked Phone: ${availMem.toFixed(1)} GB free of ${totalMem.toFixed(1)} GB · Recommending ≤ ${budget.toFixed(1)} GB`;
+    } else if (isMultiGpu && Number(hw.vram_total_gb || hw.vram_gb || 0) > 0) {
+      memText = `✓ Checked ${gpuCount} GPUs (${hw.gpu_name}): ${availMem.toFixed(1)} GB free of ${totalMem.toFixed(1)} GB combined VRAM · LLMs ≤ ${budget.toFixed(1)} GB (Multi-GPU Split) · Media ≤ ${mediaBudget.toFixed(1)} GB`;
     } else if (Number(hw.vram_total_gb || hw.vram_gb || 0) > 0) {
       memText = `✓ Checked ${hw.gpu_name}: ${availMem.toFixed(1)} GB free of ${totalMem.toFixed(1)} GB VRAM · Recommending ≤ ${budget.toFixed(1)} GB`;
     } else {
@@ -8745,7 +8850,14 @@
     }
     if (obRecsData?.live_hf) memText += ' · Live HF Trending';
     if ($('ob-hw-summary')) $('ob-hw-summary').textContent = memText;
-    if ($('ob-media-hw-tag')) $('ob-media-hw-tag').textContent = `${availMem.toFixed(1)} GB Free · Max ${budget.toFixed(1)} GB`;
+    if ($('ob-media-hw-tag')) {
+      if (isMultiGpu) {
+        const singleAv = Number(hw.single_gpu_vram_avail_gb ?? availMem);
+        $('ob-media-hw-tag').textContent = `Primary GPU: ${singleAv.toFixed(1)} GB Free · Max ${mediaBudget.toFixed(1)} GB · Helper GPU Ready`;
+      } else {
+        $('ob-media-hw-tag').textContent = `${availMem.toFixed(1)} GB Free · Max ${mediaBudget.toFixed(1)} GB`;
+      }
+    }
 
     const canUnload = isPhoneMode ? !!hw.model_loaded : !!(state.ps && state.ps.running);
     if ($('ob-free-vram-btn')) {
@@ -8945,7 +9057,7 @@
     if (!grid) return;
     grid.replaceChildren();
     const list = (obRecsData && Array.isArray(obRecsData[obMediaCat])) ? obRecsData[obMediaCat] : [];
-    const budget = Number(obRecsData?.hardware?.budget_gb ?? 0);
+    const budget = Number(obRecsData?.hardware?.media_budget_gb ?? obRecsData?.hardware?.budget_gb ?? 0);
     const targetWord = obRecTarget === 'phone' ? 'Phone' : 'PC';
     if (!list.length) {
       const emp = document.createElement('div');
@@ -9032,10 +9144,141 @@
   if (isAndroidNative()) refreshPhoneModels();
   applyComputeTargetUi();
 
+  /* -------------------- MiniLlama App Auto-Updater (GitHub Releases Only) -------------------- */
+  let appUpdatePollTimer = null;
+  let appUpdateStartupNotified = false;
+
+  function renderAppUpdateCheck(data) {
+    if (!data) return;
+    const verTag = $('app-update-ver-tag');
+    const betaChk = $('app-update-beta-toggle');
+    const autoSel = $('app-auto-update-mode');
+    const instBtn = $('app-update-install-btn');
+    const relLink = $('app-update-release-link');
+    const msgEl = $('app-update-message');
+
+    const curVer = data.current_version || '0.2.1';
+    const isBeta = !!data.include_beta;
+    if (verTag) {
+      verTag.textContent = `v${curVer} · ${isBeta ? 'Beta Opt-In' : 'Stable'}`;
+      verTag.className = 'tag ' + (data.update_available ? 'accent' : 'green');
+    }
+    if (betaChk) betaChk.checked = isBeta;
+    if (autoSel && data.auto_update) autoSel.value = data.auto_update;
+    if (relLink && data.release_url) relLink.href = data.release_url;
+
+    if (!data.ok) {
+      if (msgEl) msgEl.textContent = `Release check skipped: ${data.error || 'offline'}`;
+      if (instBtn) instBtn.style.display = 'none';
+      return;
+    }
+    if (data.update_available) {
+      const label = data.latest_title || data.latest_tag || `v${data.latest_version}`;
+      const betaNote = data.latest_is_beta ? ' [Beta]' : '';
+      if (msgEl) msgEl.textContent = `Update available: ${label}${betaNote} (${data.latest_tag}). Verified over GitHub Releases.`;
+      if (instBtn) {
+        instBtn.style.display = 'inline-flex';
+        instBtn.textContent = `Install ${data.latest_tag || 'Update'}`;
+      }
+    } else {
+      const skipped = Number(data.skipped_beta_count || 0);
+      const skipNote = (!isBeta && skipped > 0) ? ` (${skipped} beta release${skipped === 1 ? '' : 's'} skipped — opt-in only)` : '';
+      if (msgEl) msgEl.textContent = `MiniLlama v${curVer} is up to date${skipNote}.`;
+      if (instBtn) instBtn.style.display = 'none';
+    }
+  }
+
+  async function refreshAppUpdate(forceRefresh = false, startupCheck = false) {
+    if (!isPcAvailable()) return;
+    try {
+      const data = await api(`/api/app/update-check${forceRefresh ? '?refresh=1' : ''}`);
+      renderAppUpdateCheck(data);
+      if (startupCheck && data.ok && data.update_available) {
+        if (data.auto_update === 'auto') {
+          startAppUpdate();
+        } else if (data.auto_update === 'check' && !appUpdateStartupNotified) {
+          appUpdateStartupNotified = true;
+          toast(`MiniLlama ${data.latest_tag} is available on GitHub Releases (see Engine manager).`);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function paintAppUpdateProgress(st) {
+    const prog = $('app-update-progress');
+    const bar = $('app-update-prog-bar');
+    const txt = $('app-update-prog-text');
+    const pctEl = $('app-update-prog-pct');
+    const msgEl = $('app-update-message');
+    if (!st) return;
+    const active = ['checking', 'downloading', 'verifying', 'applying'].includes(st.state);
+    if (prog) prog.classList.toggle('on', active || st.state === 'done' || st.state === 'error');
+    const p = Math.max(0, Math.min(100, Math.round(Number(st.progress || 0))));
+    if (bar) bar.style.width = `${p}%`;
+    if (pctEl) pctEl.textContent = `${p}%`;
+    if (txt) txt.textContent = st.message || st.state || 'Updating…';
+    if (msgEl && st.message) msgEl.textContent = st.message;
+    if ($('app-update-install-btn')) $('app-update-install-btn').disabled = active;
+    if ($('app-update-check-btn')) $('app-update-check-btn').disabled = active;
+  }
+
+  async function startAppUpdate() {
+    if (!isPcAvailable()) return;
+    try {
+      const betaOn = !!$('app-update-beta-toggle')?.checked;
+      const st = await api('/api/app/update', {
+        method: 'POST',
+        body: JSON.stringify({ include_beta: betaOn }),
+      });
+      paintAppUpdateProgress(st);
+      clearInterval(appUpdatePollTimer);
+      appUpdatePollTimer = setInterval(async () => {
+        try {
+          const cur = await api('/api/app/update-status');
+          paintAppUpdateProgress(cur);
+          if (!['checking', 'downloading', 'verifying', 'applying'].includes(cur.state)) {
+            clearInterval(appUpdatePollTimer);
+            appUpdatePollTimer = null;
+            if (cur.state === 'done') toast(cur.message || 'MiniLlama updated!');
+            else if (cur.state === 'error') toast(cur.error || cur.message || 'MiniLlama update failed');
+          }
+        } catch (_) {
+          clearInterval(appUpdatePollTimer);
+          appUpdatePollTimer = null;
+        }
+      }, 900);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  $('app-update-check-btn')?.addEventListener('click', () => refreshAppUpdate(true, false));
+  $('app-update-install-btn')?.addEventListener('click', startAppUpdate);
+  $('app-update-beta-toggle')?.addEventListener('change', async (ev) => {
+    try {
+      await api('/api/app/update-config', {
+        method: 'POST',
+        body: JSON.stringify({ include_beta: !!ev.target.checked }),
+      });
+      toast(ev.target.checked ? 'Beta releases enabled (opt-in).' : 'Switched back to Stable releases only.');
+      refreshAppUpdate(true, false);
+    } catch (e) { toast(e.message); }
+  });
+  $('app-auto-update-mode')?.addEventListener('change', async (ev) => {
+    try {
+      await api('/api/app/update-config', {
+        method: 'POST',
+        body: JSON.stringify({ auto_update: ev.target.value }),
+      });
+      toast(`App auto-update set to ${ev.target.value}.`);
+    } catch (e) { toast(e.message); }
+  });
+
   if (isPcAvailable()) {
     refreshLan();
     refreshSavedPrompts();
     refreshAll();
+    setTimeout(() => refreshAppUpdate(false, true), 1800);
   }
   setInterval(() => {
     if (document.hidden) return;

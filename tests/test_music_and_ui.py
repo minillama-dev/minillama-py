@@ -807,3 +807,127 @@ def test_recommendations_strictly_checks_available_free_vram(monkeypatch):
     assert all(m["est_gb"] <= 2.5 for m in rec["llm"])
     assert all(m["est_gb"] <= 2.5 for m in rec["image"])
     assert rec["music"] == []  # 3.8 GB+ music models must NOT be recommended when only 2.5 GB budget is free!
+
+
+def test_recommendations_multi_gpu_aggregates_vram_and_splits_llm_vs_media(monkeypatch):
+    from minillama import hw, recommendations
+
+    # Simulate 2 discrete GPUs (16 GB with 12 GB free + 24 GB with 22 GB free) + tiny 256 MB display iGPU
+    monkeypatch.setattr(
+        hw,
+        "detect_gpus",
+        lambda fresh=False: [
+            {
+                "index": 0,
+                "vendor": "nvidia",
+                "name": "NVIDIA GeForce RTX 4080",
+                "vram_mb": 16384,
+                "free_mb": 12288,
+                "used_mb": 4096,
+                "backend": "cuda",
+            },
+            {
+                "index": 1,
+                "vendor": "nvidia",
+                "name": "NVIDIA GeForce RTX 3090",
+                "vram_mb": 24576,
+                "free_mb": 22528,
+                "used_mb": 2048,
+                "backend": "cuda",
+            },
+            {
+                "index": 2,
+                "vendor": "intel",
+                "name": "Integrated Display Graphics",
+                "vram_mb": 256,
+                "free_mb": 256,
+                "used_mb": 0,
+                "backend": "vulkan",
+            },
+        ],
+    )
+    rec = recommendations.get_recommendations(refresh=False)
+    hw_out = rec["hardware"]
+    assert hw_out["gpu_count"] == 2
+    assert hw_out["multi_gpu"] is True
+    assert hw_out["mode"] == "multi_gpu"
+    assert hw_out["helper_gpu_available"] is True
+    assert len(hw_out["gpus"]) == 2
+    assert hw_out["vram_total_gb"] == 40.0
+    assert hw_out["vram_avail_gb"] == 34.0
+    assert hw_out["llm_budget_gb"] == 33.0
+    assert hw_out["budget_gb"] == 33.0
+    assert hw_out["single_gpu_vram_avail_gb"] == 22.0
+    assert hw_out["media_budget_gb"] == 21.5
+    assert "RTX 4080" in hw_out["gpu_name"] and "RTX 3090" in hw_out["gpu_name"]
+    # 32B (20.4 GB) fits within combined 33.0 GB LLM budget, while 70B (43.5 GB) is excluded
+    ids = [m["id"] for m in rec["llm"]]
+    assert "Qwen/Qwen3-32B-GGUF" in ids
+    assert "bartowski/Llama-3.3-70B-Instruct-GGUF" not in ids
+    assert all(m["est_gb"] <= 33.0 for m in rec["llm"])
+    assert all(m["est_gb"] <= 21.5 for m in rec["image"])
+
+
+def test_app_updater_releases_only_and_beta_opt_in(tmp_path, monkeypatch):
+    from minillama import app_updater, config
+
+    monkeypatch.setattr(config, "config_path", lambda: tmp_path / "config.json")
+    fake_releases = [
+        {
+            "tag_name": "v0.3.0",
+            "name": "MiniLlama v0.3.0 Beta Preview",
+            "prerelease": False,  # Even if prerelease flag is False, "Beta" in title makes it opt-in only!
+            "draft": False,
+            "html_url": "https://github.com/minillama-dev/minillama-py/releases/tag/v0.3.0",
+            "assets": [
+                {
+                    "name": "minillama-0.3.0-py3-none-any.whl",
+                    "browser_download_url": "https://github.com/minillama-dev/minillama-py/releases/download/v0.3.0/minillama-0.3.0-py3-none-any.whl",
+                    "size": 1024,
+                }
+            ],
+        },
+        {
+            "tag_name": "v0.2.2",
+            "name": "MiniLlama v0.2.2 Stable",
+            "prerelease": False,
+            "draft": False,
+            "html_url": "https://github.com/minillama-dev/minillama-py/releases/tag/v0.2.2",
+            "assets": [
+                {
+                    "name": "minillama-0.2.2-py3-none-any.whl",
+                    "browser_download_url": "https://github.com/minillama-dev/minillama-py/releases/download/v0.2.2/minillama-0.2.2-py3-none-any.whl",
+                    "size": 1024,
+                }
+            ],
+        },
+        {
+            "tag_name": "v0.2.1",
+            "name": "MiniLlama v0.2.1 — Overhaul",
+            "prerelease": False,
+            "draft": False,
+            "html_url": "https://github.com/minillama-dev/minillama-py/releases/tag/v0.2.1",
+            "assets": [],
+        },
+    ]
+
+    # Default: beta opt-in is OFF -> v0.3.0 Beta Preview is skipped, v0.2.2 Stable is selected
+    chk_stable = app_updater.check_for_updates(releases_override=fake_releases)
+    assert chk_stable["ok"] is True
+    assert chk_stable["include_beta"] is False
+    assert chk_stable["update_available"] is True
+    assert chk_stable["latest_tag"] == "v0.2.2"
+    assert chk_stable["latest_is_beta"] is False
+    assert chk_stable["skipped_beta_count"] == 1
+
+    # Opt-in beta: v0.3.0 Beta Preview is now eligible
+    app_updater.set_update_config(include_beta=True, auto_update="check")
+    chk_beta = app_updater.check_for_updates(releases_override=fake_releases)
+    assert chk_beta["ok"] is True
+    assert chk_beta["include_beta"] is True
+    assert chk_beta["latest_tag"] == "v0.3.0"
+    assert chk_beta["latest_is_beta"] is True
+
+    # Stable release outranks a beta of the same version number
+    assert app_updater.is_newer_version("v0.2.1", "0.2.1-beta", candidate_is_beta=False) is True
+    assert app_updater.is_newer_version("v0.2.1-beta", "0.2.1", candidate_is_beta=True) is False

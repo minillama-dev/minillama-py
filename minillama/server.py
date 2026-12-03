@@ -2959,6 +2959,21 @@ class Handler(BaseHTTPRequestHandler):
                     qs = parse_qs(parsed_url.query)
                     cat = (qs.get("category") or [None])[0]
                     self._send(200, {"presets": media_puller.get_presets(category=cat)})
+            elif p == "/api/app/update-check":
+                from . import app_updater
+                qs = parse_qs(parsed_url.query)
+                raw_beta = (qs.get("include_beta") or [None])[0]
+                inc_beta = None
+                if raw_beta is not None:
+                    inc_beta = str(raw_beta).strip().lower() in ("1", "true", "yes", "on")
+                refresh = self._query_flag(parsed_url.query, "refresh")
+                self._send(200, app_updater.check_for_updates(include_beta=inc_beta, refresh=refresh))
+            elif p == "/api/app/update-status":
+                from . import app_updater
+                self._send(200, app_updater.update_status())
+            elif p == "/api/hw":
+                refresh = self._query_flag(parsed_url.query, "refresh")
+                self._send(200, hw.summary(fresh=refresh))
             elif p == "/api/recommendations":
                 from . import recommendations
                 qs = parse_qs(parsed_url.query)
@@ -3414,6 +3429,15 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/minillama/notify":
             m._say(str(body.get("text", ""))[:300])
             self._send(200, {"ok": True})
+        elif p == "/api/app/update-config":
+            from . import app_updater
+            inc_beta = body.get("include_beta") if "include_beta" in body else None
+            auto_mode = body.get("auto_update") if "auto_update" in body else None
+            self._send(200, {"ok": True, **app_updater.set_update_config(include_beta=inc_beta, auto_update=auto_mode)})
+        elif p == "/api/app/update":
+            from . import app_updater
+            inc_beta = body.get("include_beta") if "include_beta" in body else None
+            self._send(202, app_updater.start_update(include_beta=inc_beta))
         elif p == "/minillama/update":
             self._send(202, _start_engine_update())
         elif p == "/minillama/performance":

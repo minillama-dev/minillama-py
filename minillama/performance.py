@@ -249,11 +249,21 @@ def telemetry(port: int | None = None) -> dict[str, Any]:
         except (OSError, http.client.HTTPException, TimeoutError):
             pass
     gpus = _gpu_telemetry()
+    gpu_sum = hw.summarize_gpus(
+        [
+            {
+                "vram_mb": g.get("total_mb") or 0,
+                "free_mb": g.get("free_mb"),
+                "used_mb": g.get("used_mb"),
+            }
+            for g in gpus
+        ]
+    )
     cfg = config.load()
     tuning = {key: cfg.get(key) for key in
               ("threads", "threads_batch", "batch_size", "ubatch_size", "cache_reuse",
                "speculation_mode", "backend_sampling", "process_priority", "numa_mode")}
-    return {"host": host, "llama": llama, "gpus": gpus, "tuning": tuning,
+    return {"host": host, "llama": llama, "gpus": gpus, **gpu_sum, "tuning": tuning,
             "profile": selected_profile(cfg),
             "profiles": {k: {"label": v["label"], "description": v["description"]}
                          for k, v in PROFILES.items()}}

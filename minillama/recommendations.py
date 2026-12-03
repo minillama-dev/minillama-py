@@ -204,6 +204,17 @@ _CURATED_LLMS: list[dict[str, Any]] = [
         "tags": ["Reasoning", "Coding", "14B"],
     },
     {
+        "id": "bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF",
+        "name": "Mistral Small 3.1 24B",
+        "spec": "bartowski/Mistral-Small-3.1-24B-Instruct-2503-GGUF:Q4_K_M",
+        "quant": "Q4_K_M",
+        "params_b": 24.0,
+        "est_gb": 15.2,
+        "vision": False,
+        "desc": "Fast 24B coding, tool-calling, and long-context model for 16 GB+ single or multi-GPU.",
+        "tags": ["Coding", "24B"],
+    },
+    {
         "id": "ggml-org/gemma-3-27b-it-GGUF",
         "name": "Gemma 3 27B Vision",
         "spec": "ggml-org/gemma-3-27b-it-GGUF:Q4_K_M",
@@ -224,6 +235,17 @@ _CURATED_LLMS: list[dict[str, Any]] = [
         "vision": False,
         "desc": "Desktop powerhouse for complex architecture, deep research, and multi-step reasoning.",
         "tags": ["Flagship", "Coding", "32B"],
+    },
+    {
+        "id": "bartowski/Llama-3.3-70B-Instruct-GGUF",
+        "name": "Llama 3.3 70B Instruct",
+        "spec": "bartowski/Llama-3.3-70B-Instruct-GGUF:Q4_K_M",
+        "quant": "Q4_K_M",
+        "params_b": 70.6,
+        "est_gb": 43.5,
+        "vision": False,
+        "desc": "Frontier-class 70B assistant spanning high-VRAM multi-GPU rigs via automatic layer split.",
+        "tags": ["Flagship", "Multi-GPU", "70B"],
     },
 ]
 
@@ -391,8 +413,30 @@ def _avail_ram_mb(total_mb: int) -> int:
         return max(512, int(total_mb * 0.55))
 
 
+def _format_gpu_display_name(gpus: list[dict[str, Any]], fallback_name: str) -> str:
+    if not gpus:
+        return fallback_name
+    if len(gpus) == 1:
+        return str(gpus[0].get("name") or fallback_name)
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for g in gpus:
+        nm = str(g.get("name") or "GPU").strip() or "GPU"
+        if nm not in counts:
+            counts[nm] = 0
+            order.append(nm)
+        counts[nm] += 1
+    if len(order) == 1:
+        return f"{counts[order[0]]}x {order[0]}"
+    parts = [f"{counts[nm]}x {nm}" if counts[nm] > 1 else nm for nm in order[:2]]
+    label = " + ".join(parts)
+    if len(order) > 2:
+        label += f" (+{len(gpus) - sum(counts[nm] for nm in order[:2])} GPUs)"
+    return label
+
+
 def detect_available_vram_budget(override_vram_gb: Optional[float] = None) -> dict[str, Any]:
-    """Measure real-time AVAILABLE (free) GPU VRAM and system RAM before recommending."""
+    """Measure real-time AVAILABLE (free) GPU VRAM across single or multiple GPUs before recommending."""
     sys_info = hw.system()
     total_ram_mb = int(sys_info.get("ram_mb") or 0)
     avail_ram_mb = _avail_ram_mb(total_ram_mb)
@@ -402,64 +446,115 @@ def detect_available_vram_budget(override_vram_gb: Optional[float] = None) -> di
     # Force a fresh GPU query so memory.free reflects right-now available VRAM
     gpus = hw.detect_gpus(fresh=True)
 
-    # If a non-NVIDIA GPU lacked free_mb from WMI/lspci, check llama-server --list-devices if installed
+    # If non-NVIDIA GPUs lacked free_mb from WMI/lspci, check llama-server --list-devices if installed
     if gpus and all(g.get("free_mb") is None for g in gpus) and not _in_tests():
         try:
             exe = engine.server_binary()
             if exe:
                 devs = hw.list_devices(exe)
+                used_dev_indices: set[int] = set()
                 for g in gpus:
-                    for d in devs:
+                    for idx_d, d in enumerate(devs):
+                        if idx_d in used_dev_indices:
+                            continue
                         if d.get("free_mb") is not None and d.get("total_mb"):
                             g["free_mb"] = int(d["free_mb"])
+                            used_dev_indices.add(idx_d)
                             break
         except Exception:  # noqa: BLE001
             pass
 
+    # Prefer discrete/usable compute GPUs (>= 1 GB) when present so small display iGPUs don't skew totals
+    discrete_gpus = [g for g in gpus if int(g.get("vram_mb") or 0) >= 1024]
+    compute_gpus = discrete_gpus if discrete_gpus else [g for g in gpus if int(g.get("vram_mb") or 0) > 0]
+
     best_gpu = None
     best_avail_mb = -1
-    for g in gpus:
+    best_total_mb = 0
+    total_vram_mb = 0
+    avail_vram_mb = 0
+    used_vram_mb = 0
+    any_free_measured = False
+    gpu_summaries: list[dict[str, Any]] = []
+
+    for idx_g, g in enumerate(compute_gpus):
         tot = int(g.get("vram_mb") or 0)
-        free = g.get("free_mb")
-        avail = int(free) if free is not None else tot
-        if best_gpu is None or avail > best_avail_mb:
+        free_raw = g.get("free_mb")
+        if free_raw is not None:
+            any_free_measured = True
+        avail = int(free_raw) if free_raw is not None else tot
+        used = max(0, tot - avail)
+        total_vram_mb += tot
+        avail_vram_mb += avail
+        used_vram_mb += used
+        if best_gpu is None or avail > best_avail_mb or (avail == best_avail_mb and tot > best_total_mb):
             best_gpu = g
             best_avail_mb = avail
+            best_total_mb = tot
+        gpu_summaries.append({
+            "index": int(g.get("index")) if g.get("index") is not None else idx_g,
+            "name": str(g.get("name") or f"GPU {idx_g}"),
+            "vendor": str(g.get("vendor") or "unknown"),
+            "backend": str(g.get("backend") or hw.best_backend(compute_gpus)),
+            "vram_total_mb": tot,
+            "vram_free_mb": avail,
+            "vram_used_mb": used,
+            "vram_total_gb": round(tot / 1024.0, 1),
+            "vram_avail_gb": round(avail / 1024.0, 1),
+            "vram_used_gb": round(used / 1024.0, 1),
+        })
 
-    gpu_name = (best_gpu or {}).get("name") or sys_info.get("cpu_name") or "Local Device"
-    total_vram_mb = int((best_gpu or {}).get("vram_mb") or 0)
-    free_raw = (best_gpu or {}).get("free_mb")
-    avail_vram_mb = int(free_raw) if free_raw is not None else total_vram_mb
-    used_vram_mb = max(0, total_vram_mb - avail_vram_mb)
+    gpu_count = len(compute_gpus)
+    multi_gpu = gpu_count > 1
+    fallback_name = sys_info.get("cpu_name") or "Local Device"
+    gpu_name = _format_gpu_display_name(compute_gpus, fallback_name)
 
     vram_total_gb = round(total_vram_mb / 1024.0, 1) if total_vram_mb > 0 else 0.0
     vram_avail_gb = round(avail_vram_mb / 1024.0, 1) if total_vram_mb > 0 else 0.0
     vram_used_gb = round(used_vram_mb / 1024.0, 1) if total_vram_mb > 0 else 0.0
+    single_total_gb = round(best_total_mb / 1024.0, 1) if best_total_mb > 0 else 0.0
+    single_avail_gb = round(max(0, best_avail_mb) / 1024.0, 1) if best_total_mb > 0 else 0.0
 
     if override_vram_gb is not None and override_vram_gb > 0:
-        budget_gb = round(float(override_vram_gb), 1)
+        llm_budget_gb = round(float(override_vram_gb), 1)
+        media_budget_gb = llm_budget_gb
+        budget_gb = llm_budget_gb
         mode = "custom"
-    elif total_vram_mb >= 1024:
-        # Strictly cap recommendations to AVAILABLE (free) VRAM minus 0.5 GB KV-cache safety margin
-        budget_gb = round(max(0.0, vram_avail_gb - 0.5), 1)
-        mode = "gpu"
+    elif total_vram_mb >= 1024 and gpu_count >= 1:
+        # LLMs can span combined available VRAM across all compute GPUs via --split-mode layer
+        # (reserve 0.5 GB KV/runtime headroom per GPU).
+        llm_budget_gb = round(max(0.0, vram_avail_gb - 0.5 * gpu_count), 1)
+        # Diffusion UNets execute on the primary GPU (secondary GPUs can assist CLIP/VAE).
+        media_budget_gb = round(max(0.0, single_avail_gb - 0.5), 1)
+        budget_gb = llm_budget_gb
+        mode = "multi_gpu" if multi_gpu else "gpu"
     else:
         # CPU / unified RAM fallback: strictly use AVAILABLE free RAM minus 1.0 GB OS headroom
-        budget_gb = round(max(0.5, ram_avail_gb - 1.0), 1)
+        llm_budget_gb = round(max(0.5, ram_avail_gb - 1.0), 1)
+        media_budget_gb = llm_budget_gb
+        budget_gb = llm_budget_gb
         mode = "ram"
 
     return {
         "gpu_name": gpu_name,
-        "backend": (best_gpu or {}).get("backend") or hw.best_backend(),
+        "gpu_count": gpu_count,
+        "multi_gpu": multi_gpu,
+        "gpus": gpu_summaries,
+        "backend": (best_gpu or {}).get("backend") or hw.best_backend(compute_gpus or gpus),
         "vram_gb": vram_total_gb,
         "vram_total_gb": vram_total_gb,
         "vram_avail_gb": vram_avail_gb,
         "vram_used_gb": vram_used_gb,
-        "free_measured": free_raw is not None,
+        "single_gpu_vram_total_gb": single_total_gb,
+        "single_gpu_vram_avail_gb": single_avail_gb,
+        "helper_gpu_available": multi_gpu,
+        "free_measured": any_free_measured,
         "ram_gb": ram_total_gb,
         "ram_total_gb": ram_total_gb,
         "ram_avail_gb": ram_avail_gb,
         "budget_gb": budget_gb,
+        "llm_budget_gb": llm_budget_gb,
+        "media_budget_gb": media_budget_gb,
         "mode": mode,
         "checked_at": round(time.time(), 1),
     }
@@ -540,8 +635,10 @@ def _clean_display_name(repo_id: str) -> str:
 def _fetch_live_hf_trending_all(
     budget_gb: float,
     refresh: bool = False,
+    media_budget_gb: Optional[float] = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], bool]:
     """Fetch anonymous public HF trending lists and filter locally against available VRAM budget."""
+    eff_media_budget = float(budget_gb if media_budget_gb is None else media_budget_gb)
     empty_media: dict[str, list[dict[str, Any]]] = {"image": [], "music": [], "video": []}
     if _in_tests() and not refresh:
         return [], empty_media, False
@@ -585,7 +682,7 @@ def _fetch_live_hf_trending_all(
         if (is_img_gguf or is_vid_gguf) and chosen_file:
             params_b = _infer_params_b(repo_id, gguf_meta) or (12.0 if "flux" in low_id else 5.0 if "5b" in low_id else 14.0 if "14b" in low_id else 6.5)
             est_gb = round(max(1.5, params_b * bpp + 0.4), 1)
-            if est_gb <= budget_gb:
+            if est_gb <= eff_media_budget:
                 bucket = "video" if is_vid_gguf else "image"
                 if len(media_live[bucket]) < 4:
                     clean_nm = _clean_display_name(repo_id)
@@ -600,7 +697,7 @@ def _fetch_live_hf_trending_all(
                         "phone_ok": bool(bucket == "image" and any(k in low_id for k in ("sdxl", "illustrious", "1.5", "dreamshaper"))),
                         "trending": True,
                         "fits": True,
-                        "desc": f"Trending #{idx + 1} on Hugging Face · ~{est_gb} GB {quant} GGUF (fits your {budget_gb} GB available VRAM).",
+                        "desc": f"Trending #{idx + 1} on Hugging Face · ~{est_gb} GB {quant} GGUF (fits your {eff_media_budget} GB available VRAM).",
                         "tags": [f"Trending #{idx + 1}", quant, "GGUF"],
                     })
             continue
@@ -706,7 +803,7 @@ def _fetch_live_hf_trending_all(
                 est = round(max(min_cat_gb, pb * (1.05 if "fp8" in best_w.lower() else 0.65 if best_w.lower().endswith(".gguf") else 2.0)), 1)
             else:
                 est = 2.1 if (cat == "image" and "1.5" in low_r) else (6.6 if any(x in low_r for x in ("xl", "illustrious", "pony")) else (5.6 if (cat == "music" and "1.5" in low_r) else (4.8 if cat == "music" else 6.8)))
-            if est > budget_gb:
+            if est > eff_media_budget:
                 continue
             if any(x["id"].lower() == rid.lower() for x in media_live[cat]):
                 continue
@@ -737,17 +834,24 @@ def get_recommendations(
 ) -> dict[str, Any]:
     """Check real-time AVAILABLE VRAM first, then recommend fitting trending models."""
     hw_info = detect_available_vram_budget(override_vram_gb=vram_gb)
-    budget = float(hw_info["budget_gb"])
+    llm_budget = float(hw_info.get("llm_budget_gb", hw_info["budget_gb"]))
+    media_budget = float(hw_info.get("media_budget_gb", hw_info["budget_gb"]))
+    multi_gpu = bool(hw_info.get("multi_gpu"))
+    single_cap = max(0.0, float(hw_info.get("single_gpu_vram_avail_gb", 0.0)) - 0.5)
 
     installed_names = {m.name.lower() for m in models.list_models()}
 
-    live_llms, live_media, live_ok = _fetch_live_hf_trending_all(budget, refresh=refresh)
+    live_llms, live_media, live_ok = _fetch_live_hf_trending_all(
+        llm_budget,
+        refresh=refresh,
+        media_budget_gb=media_budget,
+    )
     seen_ids = {m["id"].lower() for m in live_llms}
 
     curated_fit = [
-        dict(c, trending=False, likes=0, downloads=0)
+        dict(c, tags=list(c.get("tags") or []), trending=False, likes=0, downloads=0)
         for c in _CURATED_LLMS
-        if float(c["est_gb"]) <= budget and c["id"].lower() not in seen_ids
+        if float(c["est_gb"]) <= llm_budget and c["id"].lower() not in seen_ids
     ]
     curated_fit.sort(key=lambda x: float(x["est_gb"]), reverse=True)
 
@@ -756,6 +860,13 @@ def get_recommendations(
         repo_tail = item["id"].split("/")[-1].lower()
         item["installed"] = any(repo_tail in nm or item["name"].lower().replace(" ", "-") in nm for nm in installed_names)
         item["fits"] = True
+        needs_split = bool(multi_gpu and single_cap > 0 and float(item["est_gb"]) > single_cap)
+        item["multi_gpu_split"] = needs_split
+        if needs_split:
+            tags = list(item.get("tags") or [])
+            if "Multi-GPU Split" not in tags:
+                tags.insert(0, "Multi-GPU Split")
+            item["tags"] = tags[:4]
 
     media_out: dict[str, list[dict[str, Any]]] = {}
     for cat in ("image", "music", "video"):
@@ -765,7 +876,7 @@ def get_recommendations(
         for entry in _CURATED_MEDIA.get(cat, []):
             if entry["id"].lower() in seen_m:
                 continue
-            if float(entry["est_gb"]) <= budget:
+            if float(entry["est_gb"]) <= media_budget:
                 cp = dict(entry)
                 cp["fits"] = True
                 cp["trending"] = False
